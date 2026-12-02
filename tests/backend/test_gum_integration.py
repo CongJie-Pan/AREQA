@@ -1,6 +1,7 @@
 import pytest
 import asyncio
 import json
+import logging
 from unittest.mock import patch, MagicMock, AsyncMock
 from datetime import datetime
 
@@ -545,3 +546,59 @@ async def test_process_batch_requeues_retryable_errors_with_user_id(real_gum_ins
         "input_text",
         user_id="user_123",
     )
+
+
+@pytest.mark.asyncio
+async def test_long_stitch_labels_are_clipped_to_column_width(real_gum_instance):
+    """An LLM-written target overflowed varchar(255) and dropped the batch (2026-12-01 regression)."""
+    long_label = "國立臺灣師範大學碩士研究生" * 40
+    mock_llm_propose = MagicMock(
+        choices=[MagicMock(message=MagicMock(content=json.dumps({
+            "propositions": [
+                {
+                    "proposition": "User is a graduate student.",
+                    "reasoning": "They said so.",
+                    "context_scope": long_label,
+                    "target": long_label,
+                    "confidence": 8,
+                    "decay": 5,
+                }
+            ]
+        })))]
+    )
+    real_gum_instance._filter_propositions = AsyncMock(return_value=([], [], []))
+
+    with patch.object(real_gum_instance.client.chat.completions, 'create', new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = mock_llm_propose
+        await real_gum_instance._process_batch([
+            {"observer_name": "TestObserver", "content": "intro", "content_type": "input_text"}
+        ])
+
+    async with real_gum_instance._session() as session:
+        prop = (await session.execute(select(Proposition))).scalars().first()
+
+    assert prop is not None
+    assert len(prop.target) == 255 and long_label.startswith(prop.target)
+    assert len(prop.context_scope) == 255
+
+
+@pytest.mark.asyncio
+async def test_process_batch_error_logs_exclude_user_content(real_gum_instance, caplog):
+    caplog.set_level(logging.ERROR)
+    real_gum_instance._generate_and_search = AsyncMock(
+        side_effect=RuntimeError("[parameters: ('PRIVATE-PARAMETER',)]")
+    )
+    real_gum_instance.batcher = MagicMock()
+
+    await real_gum_instance._process_batch([
+        {
+            "observer_name": "TestObserver",
+            "content": "PRIVATE-USER-MESSAGE",
+            "content_type": "input_text",
+            "user_id": "user_123",
+        }
+    ])
+
+    assert "RuntimeError" in caplog.text
+    assert "PRIVATE-USER-MESSAGE" not in caplog.text
+    assert "PRIVATE-PARAMETER" not in caplog.text

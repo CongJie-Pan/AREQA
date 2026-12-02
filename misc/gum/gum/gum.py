@@ -36,6 +36,16 @@ from .schemas import (
 from gum.prompts.gum import AUDIT_PROMPT, PROPOSE_PROMPT, REVISE_PROMPT, SIMILAR_PROMPT
 from .batcher import ObservationBatcher
 
+# Width of the varchar(255) context_scope/target columns. These are LLM-written
+# labels; an overlong one must not fail the whole batch insert.
+STITCH_LABEL_MAX_CHARS = 255
+
+
+def _clip_label(value):
+    if isinstance(value, str) and len(value) > STITCH_LABEL_MAX_CHARS:
+        return value[:STITCH_LABEL_MAX_CHARS]
+    return value
+
 
 NON_RETRYABLE_PROVIDER_STATUS_CODES = frozenset({400, 401, 402, 403, 404, 413, 422, 429})
 NON_RETRYABLE_PROVIDER_ERROR_MARKERS = (
@@ -324,12 +334,17 @@ class gum:
                 self.logger.debug(f"Completed processing batch of {len(batched_observations)} observations")
                 
         except Exception as e:
-            self.logger.error(f"Error processing batch: {e}")
-            self.logger.error(f"Traceback: {traceback.format_exc()}")
-            self.logger.error(f"Batch size: {len(batched_observations)}")
-            if batched_observations:
-                self.logger.error(f"First observation type: {type(batched_observations[0])}")
-                self.logger.error(f"First observation: {batched_observations[0]}")
+            # Exception messages can carry SQL parameters (proposition text) and
+            # observations hold raw user messages, so log only safe metadata.
+            first = batched_observations[0] if batched_observations else {}
+            self.logger.error(
+                "gum.batch_failed error_type=%s batch_size=%s first_content_type=%s first_content_chars=%s\n%s",
+                type(e).__name__,
+                len(batched_observations),
+                first.get("content_type", "none") if isinstance(first, dict) else type(first).__name__,
+                len(first.get("content") or "") if isinstance(first, dict) else 0,
+                "".join(traceback.format_tb(e.__traceback__)),
+            )
             
             import openai
             import sqlite3
@@ -568,9 +583,9 @@ class gum:
             draft = Proposition(
                 text=itm["proposition"],
                 reasoning=itm["reasoning"],
-                context_scope=itm.get("context_scope"),
+                context_scope=_clip_label(itm.get("context_scope")),
                 event_types=json.dumps(itm.get("event_types", [])) if itm.get("event_types") else None,
-                target=itm.get("target"),
+                target=_clip_label(itm.get("target")),
                 functional_type_seeds=json.dumps(itm.get("functional_type_seeds", [])) if itm.get("functional_type_seeds") else None,
                 confidence=itm.get("confidence"),
                 decay=itm.get("decay"),
@@ -664,9 +679,9 @@ class gum:
             new_prop = Proposition(
                 text=item["proposition"],
                 reasoning=item["reasoning"],
-                context_scope=item.get("context_scope"),
+                context_scope=_clip_label(item.get("context_scope")),
                 event_types=json.dumps(item.get("event_types", [])) if item.get("event_types") else None,
-                target=item.get("target"),
+                target=_clip_label(item.get("target")),
                 functional_type_seeds=json.dumps(item.get("functional_type_seeds", [])) if item.get("functional_type_seeds") else None,
                 confidence=item.get("confidence"),
                 decay=item.get("decay"),
