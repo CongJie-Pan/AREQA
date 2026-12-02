@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from fastapi import HTTPException, UploadFile
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL.JpegImagePlugin import JpegImageFile
 
 from services.attachments.pdf_text import extract_pdf_text
 from services.conversation.attachment_budget import PdfTextPart
@@ -31,6 +32,12 @@ MAX_CHAT_PDF_TEXT_BYTES = 96_000
 # Legacy import compatibility only; upload text is no longer truncated.
 MAX_TEXT_ATTACHMENT_CHARS = 50_000
 MAX_IMAGE_PIXELS = 20_000_000
+# Phone cameras now shoot 50-200 MP JPEGs. Those are decoded at a reduced DCT
+# scale (at most 1/8 of the pixels), so memory stays bounded far below this
+# ceiling, then re-encoded at a size vision models actually use.
+MAX_JPEG_DECODE_PIXELS = 210_000_000
+MAX_NORMALIZED_IMAGE_EDGE = 3072
+NORMALIZED_JPEG_QUALITY = 88
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
@@ -134,15 +141,55 @@ def _verify_image(data: bytes, media_type: str) -> None:
                     "圖片像素超過允許上限。",
                 )
     except Image.DecompressionBombError as error:
-        raise _attachment_error(
-            "ATTACHMENT_INVALID_CONTENT",
-            "圖片尺寸過大，無法安全處理。",
-        ) from error
+        raise _image_pixel_error() from error
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as error:
         raise _attachment_error(
             "ATTACHMENT_INVALID_CONTENT",
             f"{media_type} 圖片內容無效。",
         ) from error
+
+
+def _image_pixel_error() -> HTTPException:
+    return _attachment_error("ATTACHMENT_INVALID_CONTENT", "圖片尺寸過大，無法安全處理。")
+
+
+def _downscale_large_jpeg(data: bytes) -> bytes | None:
+    """Return a smaller JPEG for photos above the pixel limit, else None.
+
+    The JPEG plugin is constructed directly because ``Image.open`` enforces
+    Pillow's global decompression-bomb limit before ``draft`` can shrink the
+    decode; this function applies its own explicit ceiling instead.
+    """
+    try:
+        with JpegImageFile(io.BytesIO(data)) as image:
+            width, height = image.size
+            if width * height <= MAX_IMAGE_PIXELS:
+                return None
+            if width * height > MAX_JPEG_DECODE_PIXELS:
+                raise _image_pixel_error()
+            # Request the final aspect-matched size so draft picks the deepest
+            # DCT scale (1/2..1/8) that still covers it on both axes.
+            scale = MAX_NORMALIZED_IMAGE_EDGE / max(width, height)
+            image.draft("RGB", (max(1, int(width * scale)), max(1, int(height * scale))))
+            target = (MAX_NORMALIZED_IMAGE_EDGE, MAX_NORMALIZED_IMAGE_EDGE)
+            image.load()
+            # Re-encoding drops EXIF, so bake the camera orientation in first.
+            oriented = ImageOps.exif_transpose(image).convert("RGB")
+            oriented.thumbnail(target, Image.Resampling.LANCZOS)
+            output = io.BytesIO()
+            oriented.save(output, format="JPEG", quality=NORMALIZED_JPEG_QUALITY, optimize=True)
+    except HTTPException:
+        raise
+    except (OSError, SyntaxError, ValueError) as error:
+        raise _attachment_error("ATTACHMENT_INVALID_CONTENT", "image/jpeg 圖片內容無效。") from error
+    logger.info(
+        "attachment.image_downscaled source_pixels=%s width=%s height=%s size_bucket=%s",
+        width * height,
+        oriented.width,
+        oriented.height,
+        _size_bucket(output.tell()),
+    )
+    return output.getvalue()
 
 
 def _validate_type(filename: str, declared_type: str | None, data: bytes) -> str:
@@ -217,6 +264,8 @@ async def process_attachments(
             pdf_bytes = data if media_type == PDF_TYPE else b""
             plain_text = ""
             if media_type in IMAGE_TYPES:
+                if media_type == "image/jpeg":
+                    data = _downscale_large_jpeg(data) or data
                 _verify_image(data, media_type)
                 encoded = base64.b64encode(data).decode("ascii")
                 content_part: dict[str, Any] = {

@@ -230,6 +230,83 @@ async def test_rejects_mime_spoofed_file():
     assert raised.value.detail["code"] == "ATTACHMENT_UNSUPPORTED_TYPE"
 
 
+def _shrink_image_limits(monkeypatch, *, max_pixels: int, edge: int, ceiling: int) -> None:
+    """Scale the pixel limits down so tests exercise them with tiny images."""
+    from services.attachments import parsing
+
+    monkeypatch.setattr(parsing, "MAX_IMAGE_PIXELS", max_pixels)
+    monkeypatch.setattr(parsing, "MAX_NORMALIZED_IMAGE_EDGE", edge)
+    monkeypatch.setattr(parsing, "MAX_JPEG_DECODE_PIXELS", ceiling)
+    # Pillow raises DecompressionBombError past twice this global limit.
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", max_pixels)
+
+
+def make_rotated_photo(width: int, height: int) -> bytes:
+    """Phone-style JPEG whose EXIF says to rotate it 90 degrees for display."""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buffer = BytesIO()
+    Image.new("RGB", (width, height), color="gray").save(buffer, format="JPEG", exif=exif)
+    return buffer.getvalue()
+
+
+def _decoded_size(content_part: dict) -> tuple[int, int]:
+    import base64
+
+    encoded = content_part["image_url"]["url"].split(",", 1)[1]
+    with Image.open(BytesIO(base64.b64decode(encoded))) as image:
+        return image.size
+
+
+@pytest.mark.asyncio
+async def test_downscales_phone_photo_above_pixel_limit(monkeypatch, caplog):
+    """A 50 MP phone photo was rejected as a decompression bomb (2026-12-01 regression)."""
+    caplog.set_level(logging.INFO, logger="backend.services.attachment_service")
+    _shrink_image_limits(monkeypatch, max_pixels=10_000, edge=100, ceiling=1_000_000)
+    upload = make_upload("20261201_205741.jpg", "image/jpeg", make_rotated_photo(400, 300))
+
+    attachments = await process_attachments([upload])
+
+    part = attachments[0].content_part
+    assert part["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    # EXIF orientation is applied before the metadata is dropped.
+    assert _decoded_size(part) == (75, 100)
+    assert attachments[0].size_bytes < len(make_rotated_photo(400, 300))
+    assert "attachment.image_downscaled" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_small_images_are_sent_unchanged():
+    data = make_rotated_photo(40, 30)
+    attachments = await process_attachments([make_upload("photo.jpg", "image/jpeg", data)])
+
+    assert attachments[0].size_bytes == len(data)
+
+
+@pytest.mark.asyncio
+async def test_rejects_jpeg_above_decode_ceiling(monkeypatch):
+    _shrink_image_limits(monkeypatch, max_pixels=10_000, edge=120, ceiling=50_000)
+    upload = make_upload("huge.jpg", "image/jpeg", make_rotated_photo(400, 300))
+
+    with pytest.raises(HTTPException) as raised:
+        await process_attachments([upload])
+
+    assert raised.value.detail["code"] == "ATTACHMENT_INVALID_CONTENT"
+
+
+@pytest.mark.asyncio
+async def test_rejects_non_jpeg_above_pixel_limit(monkeypatch):
+    _shrink_image_limits(monkeypatch, max_pixels=10_000, edge=120, ceiling=1_000_000)
+    buffer = BytesIO()
+    Image.new("RGB", (150, 100), color="white").save(buffer, format="PNG")
+    upload = make_upload("big.png", "image/png", buffer.getvalue())
+
+    with pytest.raises(HTTPException) as raised:
+        await process_attachments([upload])
+
+    assert raised.value.detail["code"] == "ATTACHMENT_INVALID_CONTENT"
+
+
 @pytest.mark.asyncio
 async def test_accepts_up_to_ten_attachments_per_turn():
     uploads = [make_upload(f"note-{i}.txt", "text/plain", b"line one\nline two") for i in range(10)]
