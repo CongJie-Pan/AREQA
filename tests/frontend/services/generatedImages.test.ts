@@ -323,7 +323,8 @@ describe('generated image conversation workflow', () => {
     expect(result.completed).toBe(false);
     expect(authenticatedFetch).toHaveBeenCalledOnce();
     const failed = useChatStore.getState().messages.at(-1)!;
-    expect(failed.answerBlocks?.[0]).toMatchObject({ status: 'error' });
+    // The card names the failed stage instead of the generic generation code.
+    expect(failed.answerBlocks?.[0]).toMatchObject({ status: 'error', caption: 'IMAGE_REFERENCE_HTTP_503' });
     expect(useChatStore.getState().imageGenerationRequests).toEqual({});
     await expect(regenerateConversationImage(failed.id)).rejects.toThrow('reference attachments');
     expect(authenticatedFetch).toHaveBeenCalledOnce();

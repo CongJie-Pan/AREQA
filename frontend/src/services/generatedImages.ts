@@ -225,7 +225,10 @@ export async function generateConversationImage(
       form.set('interface_language', language);
       options.attachments.forEach((file) => form.append('attachments', file));
       const response = await awaitImageOperation(authenticatedFetch('/api/images/reference', { method: 'POST', body: form, signal }), signal);
-      if (!response.ok) throw new Error(`Image reference preparation failed (${response.status})`);
+      if (!response.ok) {
+        const code = `IMAGE_REFERENCE_HTTP_${response.status}`;
+        throw Object.assign(new Error(`Image reference preparation failed (${code})`), { code });
+      }
       const prepared = await awaitImageOperation(response.json(), signal) as { reference_brief?: unknown };
       signal.throwIfAborted();
       if (typeof prepared.reference_brief !== 'string' || !prepared.reference_brief.trim() || prepared.reference_brief.length > 4000) {

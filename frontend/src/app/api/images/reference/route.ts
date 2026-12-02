@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, getClientIdentifier, logger } from '@/utils';
 
 export const runtime = 'nodejs';
+// Matches the composer and chat proxy; the backend parser enforces the same cap.
+const MAX_REFERENCE_ATTACHMENTS = 10;
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
@@ -28,7 +30,7 @@ export async function POST(request: NextRequest) {
   const conversationId = form.get('conversation_id');
   if (typeof prompt !== 'string' || prompt.trim().length < 3 || prompt.length > 1800
     || typeof conversationId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(conversationId)
-    || files.length === 0 || files.length > 5 || files.some((file) => typeof file === 'string')) {
+    || files.length === 0 || files.length > MAX_REFERENCE_ATTACHMENTS || files.some((file) => typeof file === 'string')) {
     return NextResponse.json({ error: 'Invalid attachment request' }, { status: 400 });
   }
   const uploads = files as File[];

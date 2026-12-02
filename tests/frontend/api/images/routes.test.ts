@@ -86,6 +86,17 @@ describe('image route proxies', () => {
     expect(new Headers(options?.headers).has('content-type')).toBe(false);
   });
 
+  it('accepts as many reference attachments as the composer allows (7 slides, 2026-12-02 regression)', async () => {
+    const form = new FormData();
+    form.set('prompt', 'Design slide one in this style');
+    form.set('conversation_id', 'conv-a');
+    for (let i = 0; i < 10; i += 1) form.append('attachments', new File(['png'], `slide-${i}.png`, { type: 'image/png' }));
+    expect((await reference({ ...request({}), formData: async () => form } as never)).status).toBe(200);
+    form.append('attachments', new File(['png'], 'slide-10.png', { type: 'image/png' }));
+    expect((await reference({ ...request({}), formData: async () => form } as never)).status).toBe(400);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('rejects oversized reference briefs before forwarding generation', async () => {
     const response = await generate(request({ prompt: 'Draw a cat', conversation_id: 'conv-a', reference_brief: 'a'.repeat(4001) }) as never);
     expect(response.status).toBe(400);
