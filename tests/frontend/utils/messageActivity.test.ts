@@ -30,6 +30,13 @@ describe('messageActivity', () => {
     expect(normalizeActivity([{ action: 'bogus' }])).toBeUndefined();
   });
 
+  it('counts pages carried over on a cached follow-up that has no view step', () => {
+    expect(summarizeActivity([
+      { action: 'outline', current: 41, total: 41, durationMs: 300 },
+      { action: 'notes', current: 41, total: 41, durationMs: 19000 },
+    ])).toEqual({ pages: 41, zooms: 0, seconds: 19 });
+  });
+
   it('summarizes pages seen, zoom count and seconds', () => {
     expect(summarizeActivity([
       { action: 'view', current: 12, total: 41, durationMs: 9000 },

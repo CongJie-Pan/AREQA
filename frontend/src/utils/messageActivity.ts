@@ -75,7 +75,9 @@ export function activityFromProgress(steps: TurnProgressEntry[], endedAt: number
 
 /** Totals for the summary line: pages seen as images, zoom count and seconds spent. */
 export function summarizeActivity(activity: MessageActivityEntry[]): { pages: number; zooms: number; seconds: number } {
-  const pages = Math.max(0, ...activity.filter((entry) => entry.action === 'view').map((entry) => entry.current ?? 0));
+  // Every frame reports pages seen so far; a cached follow-up has no "view"
+  // frame but still reports the coverage carried over from earlier turns.
+  const pages = Math.max(0, ...activity.map((entry) => entry.current ?? 0));
   const zooms = activity.filter((entry) => entry.action === 'zoom').length;
   const seconds = Math.round(activity.reduce((sum, entry) => sum + (entry.durationMs ?? 0), 0) / 1000);
   return { pages, zooms, seconds };

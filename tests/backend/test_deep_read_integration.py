@@ -159,7 +159,14 @@ async def test_follow_up_reuses_cached_notes_and_coverage(caplog):
     assert first.survey_calls == 1
 
     follow_up = _Client()
-    messages = await _prepare(_Service(follow_up), deep_read=True)
+    relay = ProgressRelay()
+    messages = await _prepare(_Service(follow_up), deep_read=True, progress=relay.report)
+    frames = []
+    while not relay._queue.empty():
+        frames.append(json.loads(relay._queue.get_nowait().split("data: ", 1)[1]))
+    # No survey on a cached follow-up, yet every frame reports the carried-over coverage.
+    assert [frame["action"] for frame in frames] == ["outline", "notes"]
+    assert all(frame["current"] == 4 and frame["total"] == 4 for frame in frames)
 
     assert follow_up.survey_calls == 0 and follow_up.calls == 1
     assert "agent_harness.cache_miss" in caplog.text and "agent_harness.cache_hit" in caplog.text

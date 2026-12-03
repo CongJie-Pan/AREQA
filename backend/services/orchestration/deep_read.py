@@ -280,7 +280,9 @@ async def run_deep_read(
                 progress("deep_reading", done, total, action=action, pages=pages)
 
         if progress is not None:
-            progress("deep_reading", 0, session.page_count, action="outline", pages=())
+            # On a cached follow-up the earlier coverage is already restored, so the
+            # first frame reports it instead of 0.
+            progress("deep_reading", len(session.pages_as_image), session.page_count, action="outline", pages=())
         outcome = await run_visual_pdf_read(
             client, str(settings.document_deep_read_model), session, last_user_msg,
             conversation_id=conversation_id,
@@ -305,6 +307,10 @@ async def run_deep_read(
     if not outcome.notes.strip() and not outcome.survey_notes.strip():
         logger.warning("deep_read.fallback conversation_id=%s reason=empty_notes", conversation_id)
         return None
+    if progress is not None:
+        # Final frame carries the real coverage, so the saved summary counts pages
+        # seen in earlier turns too (a cached follow-up has no "view" frames).
+        progress("deep_reading", len(outcome.pages_as_image), outcome.page_count, action="notes", pages=())
     if cache is not None:
         # Follow-ups start from everything learned so far: survey plus latest notes.
         notes = outcome.notes if prior_notes else "\n".join(p for p in (outcome.survey_notes, outcome.notes) if p)
