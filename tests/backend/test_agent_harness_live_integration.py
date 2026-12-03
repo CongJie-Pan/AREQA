@@ -1,0 +1,65 @@
+"""Opt-in live integration tests for the agent harness.
+
+These call OpenRouter with paid models and are skipped unless
+``RUN_AGENT_HARNESS_INTEGRATION=1``. They print nothing beyond pytest's own
+pass/fail output; prompts and model output are never logged.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+
+from services.agent_harness import HarnessBudget, ToolRegistry, ToolResult, ToolSpec, run_harness
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("RUN_AGENT_HARNESS_INTEGRATION") != "1",
+    reason="set RUN_AGENT_HARNESS_INTEGRATION=1 to call live OpenRouter models",
+)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+ROOT = Path(__file__).resolve().parents[2]
+DECK = ROOT / "temp" / "test_pdf.pdf"
+LIVE_MODEL = os.environ.get("AGENT_HARNESS_LIVE_MODEL", "google/gemini-3.8-flash")
+
+
+@pytest_asyncio.fixture()
+async def live_client():
+    from dotenv import dotenv_values
+    from openai import AsyncOpenAI
+
+    key = dotenv_values(ROOT / ".env").get("OPENROUTER_API_KEY")
+    if not key:
+        pytest.skip("OPENROUTER_API_KEY missing")
+    async with AsyncOpenAI(api_key=key, base_url="https://openrouter.ai/api/v1", max_retries=1) as client:
+        yield client
+
+
+@pytest.mark.asyncio
+async def test_live_tool_round_trip_completes(live_client):
+    seen: list[int] = []
+
+    async def echo_number(args):
+        seen.append(int(args["n"]))
+        return ToolResult(text=str(int(args["n"]) * 3))
+
+    registry = ToolRegistry([ToolSpec(
+        name="triple", description="Return n multiplied by 3.",
+        parameters={"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]},
+        tag="compute", executor=echo_number,
+    )])
+    result = await run_harness(
+        live_client, LIVE_MODEL,
+        [{"role": "user", "content": "Use the triple tool on 14, then reply with the result only."}],
+        registry, HarnessBudget(max_steps=3, deadline_seconds=60, final_reserve_seconds=15),
+        conversation_id="live-test",
+    )
+
+    assert seen == [14]
+    assert "42" in result.text
+    assert result.stop_reason == "completed"
