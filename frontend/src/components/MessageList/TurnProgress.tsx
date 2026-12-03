@@ -14,6 +14,8 @@ import { Check, ChevronRight } from 'lucide-react';
 import { createStyles, keyframes } from 'antd-style';
 import type { TurnProgressStep } from '@/services/chat-stream/types';
 import type { TurnProgressEntry } from '@/store/chat/types';
+import type { MessageActivityEntry } from '@/database/schema';
+import { activityToProgress, summarizeActivity } from '@/utils/messageActivity';
 import { useUserPreferences, type TranslationKey } from '@/contexts/UserPreferencesContext';
 
 const STEP_KEYS: Record<TurnProgressStep, TranslationKey> = {
@@ -283,3 +285,57 @@ const TurnProgressComponent = ({ steps, hasAttachments = false }: TurnProgressPr
 };
 
 export const TurnProgress = memo(TurnProgressComponent);
+
+export interface ActivitySummaryProps {
+  /** Saved PDF圖文精讀 steps of a finished answer. */
+  activity: MessageActivityEntry[];
+}
+
+/**
+ * The `summary` variant: a still line above a finished answer ("已逐頁看過 41 頁、
+ * 放大 2 處 · 38 秒 ›") that expands into the same step list shown while waiting.
+ */
+const ActivitySummaryComponent = ({ activity }: ActivitySummaryProps) => {
+  const { styles, cx } = useStyles();
+  const { t } = useUserPreferences();
+  const [expanded, setExpanded] = useState(false);
+  const { pages, zooms, seconds } = summarizeActivity(activity);
+  const label = zooms > 0
+    ? t('progress.deepReadSummary', { pages, zooms, seconds })
+    : t('progress.deepReadSummaryNoZoom', { pages, seconds });
+
+  return (
+    <div className={styles.container} data-testid="activity-summary">
+      <button
+        type="button"
+        className={styles.row}
+        aria-expanded={expanded}
+        aria-label={expanded ? t('progress.hideSteps') : t('progress.showSteps')}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className={styles.stepIcon}><Check size={12} aria-hidden="true" /></span>
+        <span data-testid="activity-summary-label">{label}</span>
+        <ChevronRight
+          size={14}
+          aria-hidden="true"
+          className={cx('turn-progress-chevron', styles.chevron, expanded && styles.chevronOpen)}
+        />
+      </button>
+      {expanded && (
+        <ol className={styles.steps} data-testid="activity-summary-steps">
+          {activityToProgress(activity).map((entry, index) => {
+            const done = describeStep(entry, t);
+            return (
+              <li key={`${entry.action ?? ''}-${index}`} className={cx(styles.step, styles.stepDone)}>
+                <span className={styles.stepIcon}><Check size={12} aria-hidden="true" /></span>
+                {done.label}{done.count ? ` ${done.count}` : ''}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+};
+
+export const ActivitySummary = memo(ActivitySummaryComponent);

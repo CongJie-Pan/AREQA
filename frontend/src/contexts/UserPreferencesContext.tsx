@@ -229,6 +229,9 @@ export type TranslationKey =
   | 'responseInterruptedByUser'
   | 'requestModeCreateImage'
   | 'requestModeEnglishTutor'
+  | 'requestModePdfVisualRead'
+  | 'progress.deepReadSummary'
+  | 'progress.deepReadSummaryNoZoom'
   | 'attachmentOpenPreview'
   | 'attachmentDownload'
   | 'attachmentClosePreview'
@@ -752,6 +755,7 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     responseInterruptedByUser: "你打斷了 AREQA 的回應",
     requestModeCreateImage: "Create Image",
     requestModeEnglishTutor: "English Tutor",
+    requestModePdfVisualRead: "PDF圖文精讀",
     attachmentOpenPreview: '預覽 {name}',
     attachmentDownload: '下載',
     attachmentClosePreview: '關閉預覽',
@@ -1043,6 +1047,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     'progress.deepReadZoom': '放大查看第 {page} 頁',
     'progress.deepReadText': '讀取第 {pages} 頁文字',
     'progress.deepReadNotes': '整理圖文閱讀筆記',
+    'progress.deepReadSummary': '已逐頁看過 {pages} 頁、放大 {zooms} 處 · {seconds} 秒',
+    'progress.deepReadSummaryNoZoom': '已逐頁看過 {pages} 頁 · {seconds} 秒',
     'progress.composing': '正在撰寫回答',
     'progress.elapsed': '{seconds} 秒',
     'progress.showSteps': '顯示處理步驟',
@@ -1249,6 +1255,7 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     responseInterruptedByUser: "你打断了 AREQA 的回应",
     requestModeCreateImage: "Create Image",
     requestModeEnglishTutor: "English Tutor",
+    requestModePdfVisualRead: "PDF图文精读",
     attachmentOpenPreview: '预览 {name}',
     attachmentDownload: '下载',
     attachmentClosePreview: '关闭预览',
@@ -1540,6 +1547,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     'progress.deepReadZoom': '放大查看第 {page} 页',
     'progress.deepReadText': '读取第 {pages} 页文字',
     'progress.deepReadNotes': '整理图文阅读笔记',
+    'progress.deepReadSummary': '已逐页看过 {pages} 页、放大 {zooms} 处 · {seconds} 秒',
+    'progress.deepReadSummaryNoZoom': '已逐页看过 {pages} 页 · {seconds} 秒',
     'progress.composing': '正在撰写回答',
     'progress.elapsed': '{seconds} 秒',
     'progress.showSteps': '显示处理步骤',
@@ -1746,6 +1755,7 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     responseInterruptedByUser: "You interrupted AREQA's response",
     requestModeCreateImage: "Create Image",
     requestModeEnglishTutor: "English Tutor",
+    requestModePdfVisualRead: "PDF visual read",
     attachmentOpenPreview: 'Preview {name}',
     attachmentDownload: 'Download',
     attachmentClosePreview: 'Close preview',
@@ -2037,6 +2047,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     'progress.deepReadZoom': 'Zooming into page {page}',
     'progress.deepReadText': 'Reading the text of pages {pages}',
     'progress.deepReadNotes': 'Writing visual reading notes',
+    'progress.deepReadSummary': 'Read {pages} pages as images, zoomed {zooms} times · {seconds}s',
+    'progress.deepReadSummaryNoZoom': 'Read {pages} pages as images · {seconds}s',
     'progress.composing': 'Writing the answer',
     'progress.elapsed': '{seconds}s',
     'progress.showSteps': 'Show steps',

@@ -509,8 +509,11 @@ export async function sendMessage(
   // Add user message to store
   // Topic Finder conversations never carry the English Tutor mode.
   const isTopicFinderTurn = resolveConversationKind(useConversationStore.getState(), activeConversationId) === 'research_coach';
-  const requestModes: RequestMode[] = !isTopicFinderTurn && (options.tutorProfile ?? chatStore.tutorProfile) === 'english'
-    ? ['english_tutor'] : [];
+  const requestModes: RequestMode[] = [
+    ...(!isTopicFinderTurn && (options.tutorProfile ?? chatStore.tutorProfile) === 'english' ? ['english_tutor' as const] : []),
+    ...(!isTopicFinderTurn && !isVoiceResponse && (options.deepRead ?? chatStore.pdfVisualRead)
+      ? ['pdf_visual_read' as const] : []),
+  ];
   const userMessageId = chatStore.addUserMessage(sanitizedContent, activeConversationId, attachmentMetadata, requestModes);
   rememberSessionAttachments(userMessageId, attachments);
   if (attachments.length > 0) {
@@ -656,6 +659,9 @@ export async function sendMessage(
     ));
     if (answerBlocksForPersistence) messageData.answerBlocks = answerBlocksForPersistence;
     if (suggestionsList.length > 0) messageData.suggestions = suggestionsList;
+    // endStreaming copied the PDF圖文精讀 steps onto the message; persist them with it.
+    const activity = useChatStore.getState().messages.find((msg) => msg.id === assistantMessageId)?.activity;
+    if (activity?.length) messageData.activity = activity;
     if (shouldPersist) {
       await databaseService.message.add(conversationIdForSave, {
         id: assistantMessageId,
@@ -1509,6 +1515,8 @@ export async function regenerateMessage(messageId: string): Promise<void> {
 
           const answerBlocksForPersistence = persistentAnswerBlocks(answerBlocksPayload);
           if (answerBlocksForPersistence) messageData.answerBlocks = answerBlocksForPersistence;
+          const activity = useChatStore.getState().messages.find((msg) => msg.id === messageId)?.activity;
+          if (activity?.length) messageData.activity = activity;
 
           if (suggestionsList.length > 0) {
             messageData.suggestions = suggestionsList;
@@ -1792,6 +1800,8 @@ export async function editUserMessage(
 
           const answerBlocksForPersistence = persistentAnswerBlocks(answerBlocksPayload);
           if (answerBlocksForPersistence) messageData.answerBlocks = answerBlocksForPersistence;
+          const activity = useChatStore.getState().messages.find((msg) => msg.id === assistantMessageId)?.activity;
+          if (activity?.length) messageData.activity = activity;
 
           if (suggestionsList.length > 0) {
             messageData.suggestions = suggestionsList;

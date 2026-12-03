@@ -1,4 +1,5 @@
 import { db, getCurrentUserId } from '@/database/db';
+import { normalizeActivity } from '@/utils/messageActivity';
 import { supabase } from '@/lib/supabase';
 import type { RequestMode, AnswerBlock, Conversation, Message, Note } from '@/database/schema';
 import { logger } from '@/utils/logger';
@@ -61,6 +62,8 @@ type CloudMessageRow = {
   feedback_updated_at?: string | null;
   stopped_by_user?: boolean | null;
   request_modes?: unknown;
+  /** PDF圖文精讀 step summary (assistant rows; added by the message_activity migration). */
+  activity?: unknown;
   /** Present only on collaborative history rows. */
   author_user_id?: string | null;
   author_name?: string | null;
@@ -69,7 +72,7 @@ type CloudMessageRow = {
   updated_at?: string | null;
 };
 
-const REQUEST_MODES: ReadonlySet<RequestMode> = new Set(['create_image', 'english_tutor']);
+const REQUEST_MODES: ReadonlySet<RequestMode> = new Set(['create_image', 'english_tutor', 'pdf_visual_read']);
 
 /** Keep only known request modes from synced data. */
 export function normalizeRequestModes(value: unknown): RequestMode[] | undefined {
@@ -79,7 +82,7 @@ export function normalizeRequestModes(value: unknown): RequestMode[] | undefined
 }
 
 /** Optional columns added by later migrations; a missing one is dropped and the write retried. */
-const OPTIONAL_MESSAGE_COLUMNS = ['stopped_by_user', 'request_modes'] as const;
+const OPTIONAL_MESSAGE_COLUMNS = ['stopped_by_user', 'request_modes', 'activity'] as const;
 
 /** PostgREST reports an unknown column as PGRST204 ("Could not find the ... column"). */
 function isMissingColumnError(error: { code?: string; message?: string }, column: string): boolean {
@@ -404,6 +407,7 @@ async function mergeCloudMessages(userId: string, cloudMsgs: CloudMessageRow[]):
         searchResults: cloudSearchResults,
         sources: cloudSources,
         answerBlocks: cloudAnswerBlocks,
+        activity: cloudIsNewer ? normalizeActivity(m.activity) : localMsg?.activity,
         suggestions: cloudSuggestions,
         reasoning: cloudReasoning,
         // Owner-table rows carry no author display data; keep what the shared history gave.
@@ -443,6 +447,7 @@ function messageFromCloudRow(m: CloudMessageRow): Message {
     searchResults: normalizeJsonArray<MessageSearchResult>(m.search_results),
     sources: normalizeJsonArray<MessageSource>(m.sources),
     answerBlocks: normalizeJsonArray<AnswerBlock>(m.answer_blocks),
+    ...(normalizeActivity(m.activity) ? { activity: normalizeActivity(m.activity) } : {}),
     suggestions: normalizeJsonArray<string>(m.suggestions),
     reasoning: normalizeReasoning(m.reasoning),
     ...(typeof m.author_user_id === 'string' && m.author_user_id ? {
@@ -809,6 +814,8 @@ export const syncService = {
         search_results: msg.searchResults ?? null,
         sources: msg.sources ?? null,
         answer_blocks: persistentAnswerBlocks(msg.answerBlocks) ?? null,
+        // Sent only when present, so accounts before the migration keep syncing.
+        ...(msg.activity?.length ? { activity: normalizeActivity(msg.activity) } : {}),
         suggestions: msg.suggestions ?? null,
         reasoning: msg.reasoning ?? null,
         feedback: msg.feedback ?? null,

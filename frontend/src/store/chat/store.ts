@@ -7,6 +7,7 @@
  */
 
 import { create } from 'zustand';
+import { activityFromProgress } from '@/utils/messageActivity';
 import { getCurrentUserId } from '@/database/db';
 import { generateUUID } from '@/utils/id';
 import type { ChatStore, DisplayMessage } from './types';
@@ -300,6 +301,7 @@ export const useChatStore = create<ChatStore>((set) => ({
         state.currentAnswerBlocks.length > 0 ? state.currentAnswerBlocks : undefined
       );
 
+      const activity = activityFromProgress(state.turnProgress, Date.now());
       // Finalize the streaming message if we have one
       if (state.currentStreamingId) {
         return {
@@ -316,6 +318,8 @@ export const useChatStore = create<ChatStore>((set) => ({
                   // Citations panel survives after streaming ends
                   sources: sourcesToPersist,
                   answerBlocks: answerBlocksToPersist,
+                  // Keep the PDF圖文精讀 steps before the live progress resets.
+                  ...(activity ? { activity } : {}),
                   isStreaming: false,
                 }
               : msg

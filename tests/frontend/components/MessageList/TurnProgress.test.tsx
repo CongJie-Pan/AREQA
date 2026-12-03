@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TurnProgress } from '../../../../frontend/src/components/MessageList/TurnProgress';
+import { ActivitySummary, TurnProgress } from '../../../../frontend/src/components/MessageList/TurnProgress';
 import { UserPreferencesProvider } from '../../../../frontend/src/contexts/UserPreferencesContext';
 import type { TurnProgressEntry } from '../../../../frontend/src/store/chat/types';
 
@@ -43,6 +43,26 @@ describe('TurnProgress', () => {
     expect(steps).toHaveTextContent('正在檢視 PDF 結構');
     expect(steps).toHaveTextContent('逐頁看圖閱讀 PDF 41/41');
     expect(steps).toHaveTextContent('讀取第 39–41 頁文字');
+  });
+
+  it('summarizes a finished deep read and expands to the same steps', () => {
+    render(
+      <UserPreferencesProvider>
+        <ActivitySummary activity={[
+          { action: 'outline', durationMs: 400 },
+          { action: 'view', current: 41, total: 41, pages: [37, 41], durationMs: 23000 },
+          { action: 'zoom', pages: [29], durationMs: 4000 },
+          { action: 'zoom', pages: [14], durationMs: 4100 },
+          { action: 'notes', durationMs: 6000 },
+        ]} />
+      </UserPreferencesProvider>,
+    );
+    expect(screen.getByTestId('activity-summary-label')).toHaveTextContent('已逐頁看過 41 頁、放大 2 處 · 38 秒');
+    expect(screen.queryByTestId('activity-summary-steps')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button'));
+    const steps = screen.getByTestId('activity-summary-steps');
+    expect(steps).toHaveTextContent('放大查看第 29 頁');
+    expect(steps).toHaveTextContent('整理圖文閱讀筆記');
   });
 
   it('describes planning as a response approach, not a teaching one', () => {

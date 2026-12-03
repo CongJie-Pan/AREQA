@@ -39,6 +39,32 @@ describe('Chat Store', () => {
     expect(steps.map((entry) => entry.pages)).toContainEqual([14]);
   });
 
+  it('keeps the PDF圖文精讀 steps on the answer after the live progress resets', () => {
+    const state = useChatStore.getState();
+    const id = state.addAssistantMessage('conv-activity');
+    state.startStreaming(id);
+    state.pushTurnProgress({ step: 'deep_reading', current: 0, total: 6, action: 'outline' });
+    state.pushTurnProgress({ step: 'deep_reading', current: 6, total: 6, action: 'view', pages: [1, 6] });
+    state.pushTurnProgress({ step: 'composing' });
+    state.endStreaming();
+
+    const after = useChatStore.getState();
+    expect(after.turnProgress).toEqual([]);
+    const message = after.messages.find((msg) => msg.id === id);
+    expect(message?.activity?.map((entry) => entry.action)).toEqual(['outline', 'view']);
+    expect(message?.activity?.[1]).toMatchObject({ pages: [1, 6], current: 6, total: 6 });
+  });
+
+  it('adds no activity to ordinary answers', () => {
+    const state = useChatStore.getState();
+    const id = state.addAssistantMessage('conv-plain');
+    state.startStreaming(id);
+    state.pushTurnProgress({ step: 'analyzing' });
+    state.endStreaming();
+    const message = useChatStore.getState().messages.find((msg) => msg.id === id);
+    expect(message).not.toHaveProperty('activity');
+  });
+
   it('adds a web search step from the legacy status stream and resets on the next turn', () => {
     const state = useChatStore.getState();
     state.startStreaming('assistant-progress');

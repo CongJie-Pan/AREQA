@@ -162,6 +162,9 @@ class Settings(BaseSettings):
     document_deep_read_max_images: int = 6
     document_deep_read_max_pages: int = 80
     document_deep_read_budget_seconds: float = 90.0
+    # Per-process follow-up cache (rendered pages + reading notes); best-effort.
+    document_deep_read_cache_ttl_seconds: float = 1800.0
+    document_deep_read_cache_max_mb: float = 64.0
 
     # Backend-only Supabase Storage credentials for persisted PDF visuals.
     # The service role key must never be exposed to browser code.

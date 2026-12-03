@@ -58,6 +58,8 @@ class DocumentSession:
         self.page_count = self._document.page_count
         self.pages_as_image: set[int] = set()
         self.pages_text_only: set[int] = set()
+        # Regions the model zoomed into, in order; they become answer images.
+        self.zooms: list[tuple[int, tuple[float, float, float, float]]] = []
         self._cache = cache
         self._cache_key = cache_key
         self._lock = asyncio.Lock()
@@ -189,6 +191,7 @@ def build_document_tools(session: DocumentSession, conversation_id: str = "") ->
             png = await asyncio.to_thread(session.render, page, dpi=ZOOM_DPI, clip=(x0, y0, x1, y1))
         session.pages_as_image.add(page)
         session.pages_text_only.discard(page)
+        session.zooms.append((page, (x0, y0, x1, y1)))
         log("zoom", 1, len(png))
         return ToolResult(text=f"Zoomed region of page {page}.", images=(png,), pages=(page,))
 

@@ -208,6 +208,42 @@ describe('syncService - pullFromCloud', () => {
     expect((await db.messages.get('image-message'))?.answerBlocks?.[0]).toMatchObject({ generationRequest: block.generationRequest });
   });
 
+  it('sends PDF圖文精讀 activity to the cloud and restores it on pull', async () => {
+    const activity = [
+      { action: 'outline' as const, current: 0, total: 41, durationMs: 400 },
+      { action: 'view' as const, pages: [37, 41], current: 41, total: 41, durationMs: 23000 },
+      { action: 'zoom' as const, pages: [29], current: 41, total: 41, durationMs: 4000 },
+    ];
+    await syncService.pushMessage({ id: 'deep-read-answer', userId: 'user_123', conversationId: 'conv_1',
+      role: 'assistant', content: '6.2', activity, createdAt: new Date() });
+    expect(mockMessageUpsert).toHaveBeenCalledWith(expect.objectContaining({ activity }));
+
+    mockSupabaseMsgResponse = { data: [{ id: 'deep-read-answer', user_id: 'user_123', conversation_id: 'conv_1',
+      role: 'assistant', content: '6.2', created_at: new Date().toISOString(),
+      activity: [...activity, { action: 'shell', text: 'leak' }, { action: 'notes', text: 'page text', durationMs: 900 }] }],
+    error: null };
+    await syncService.pullConversationMessages('conv_1', 'user_123');
+
+    const restored = (await db.messages.get('deep-read-answer'))?.activity;
+    expect(restored).toEqual([...activity, { action: 'notes', durationMs: 900 }]);
+  });
+
+  it('keeps syncing a deep-read answer when the activity column is not migrated yet', async () => {
+    mockMessageUpsert
+      .mockResolvedValueOnce({ error: { code: 'PGRST204', message: "Could not find the 'activity' column of 'messages'" } })
+      .mockResolvedValueOnce({ error: null });
+
+    await syncService.pushMessage({
+      id: 'msg_activity', userId: 'user_123', conversationId: 'conv_1', role: 'assistant', content: 'answer',
+      activity: [{ action: 'view', current: 6, total: 6 }], createdAt: new Date('2026-12-03T00:00:00.000Z'),
+    });
+
+    expect(mockMessageUpsert).toHaveBeenNthCalledWith(1, expect.objectContaining({ activity: [{ action: 'view', current: 6, total: 6 }] }));
+    const retried = mockMessageUpsert.mock.calls[1][0];
+    expect(retried).not.toHaveProperty('activity');
+    expect(retried).toHaveProperty('content', 'answer');
+  });
+
   it('preserves branch provenance and upload references across cloud round-trips', async () => {
     const now = new Date('2026-11-14T06:00:00.000Z');
     const conversation: Conversation = {

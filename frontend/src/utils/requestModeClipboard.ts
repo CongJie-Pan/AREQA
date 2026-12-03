@@ -11,9 +11,9 @@ import type { RequestMode } from '@/database/schema';
 
 export const REQUEST_MODE_ATTRIBUTE = 'data-areqa-mode';
 
-const KNOWN_MODES: ReadonlySet<RequestMode> = new Set(['create_image', 'english_tutor']);
+const KNOWN_MODES: ReadonlySet<RequestMode> = new Set(['create_image', 'english_tutor', 'pdf_visual_read']);
 /** Token labels a manual selection puts at the start of the plain text. */
-const TOKEN_LABEL_PREFIX = /^(?:[\s ]*(?:Create Image|English Tutor)[\s ]*)+/i;
+const TOKEN_LABEL_PREFIX = /^(?:[\s ]*(?:Create Image|English Tutor|PDF圖文精讀|PDF图文精读|PDF visual read)[\s ]*)+/i;
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

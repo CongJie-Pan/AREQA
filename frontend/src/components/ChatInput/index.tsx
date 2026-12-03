@@ -389,6 +389,7 @@ const ADD_MENU_LABELS = {
     pdfVisualReadDescription: '把 PDF 每頁當圖片讀，圖表數值也看得到',
     pdfVisualReadHint: 'PDF圖文精讀：附上 PDF 後，會先逐頁看圖再回答（約需 30–60 秒）',
     cancelPdfVisualRead: '取消 PDF圖文精讀',
+    pdfVisualReadWait: '較慢，約 30–60 秒',
   },
   'zh-CN': {
     open: '新增',
@@ -402,6 +403,7 @@ const ADD_MENU_LABELS = {
     pdfVisualReadDescription: '把 PDF 每页当图片读，图表数值也看得到',
     pdfVisualReadHint: 'PDF图文精读：附上 PDF 后，会先逐页看图再回答（约需 30–60 秒）',
     cancelPdfVisualRead: '取消 PDF图文精读',
+    pdfVisualReadWait: '较慢，约 30–60 秒',
   },
   en: {
     open: 'Add',
@@ -415,6 +417,7 @@ const ADD_MENU_LABELS = {
     pdfVisualReadDescription: 'Read each PDF page as an image, figures included',
     pdfVisualReadHint: 'PDF visual read: with a PDF attached, every page is read as an image before the answer (about 30–60 s)',
     cancelPdfVisualRead: 'Cancel PDF visual read',
+    pdfVisualReadWait: 'Slower, about 30–60 s',
   },
 } as const;
 
@@ -782,6 +785,9 @@ export function ChatInput({
     // In Topic Finder only the text is pasted; image and tutor modes do not apply there.
     if (!topicFinder && copied.modes.includes('create_image')) setCreateImage(true);
     if (!topicFinder && copied.modes.includes('english_tutor')) setTutorProfile('english');
+    if (!topicFinder && copied.modes.includes('pdf_visual_read') && !copied.modes.includes('create_image')) {
+      setPdfVisualRead(true);
+    }
     const textarea = event.currentTarget;
     const start = textarea.selectionStart ?? textarea.value.length;
     const end = textarea.selectionEnd ?? start;
@@ -789,7 +795,7 @@ export function ChatInput({
     setValue((current) => current.slice(0, start) + copied.text + current.slice(end));
     const caret = start + copied.text.length;
     window.requestAnimationFrame(() => textarea.setSelectionRange(caret, caret));
-  }, [addAttachments, setTutorProfile, topicFinder]);
+  }, [addAttachments, setPdfVisualRead, setTutorProfile, topicFinder]);
 
   const removeAttachment = useCallback((target: AttachmentPreview) => {
     if (target.objectUrl) URL.revokeObjectURL(target.objectUrl);
@@ -1057,6 +1063,7 @@ export function ChatInput({
                 <span className={cx('areqa-chat-input-mode-token', styles.modeToken)} data-testid="pdf-visual-read-token">
                   <FileSearch size={16} aria-hidden="true" />
                   <span className={styles.modeTokenLabel}>{addMenuLabels.pdfVisualRead}</span>
+                  <span className={styles.modeTokenHint} data-testid="pdf-visual-read-wait">{addMenuLabels.pdfVisualReadWait}</span>
                   <button type="button" onClick={() => setPdfVisualRead(false)} aria-label={addMenuLabels.cancelPdfVisualRead}>
                     <X size={12} />
                   </button>

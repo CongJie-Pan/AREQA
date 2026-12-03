@@ -59,10 +59,11 @@ async def prepare_answer(service, *, user_id, conversation_id, messages, use_rag
     # Project instructions and memory follow the assembled AREQA prompt so system rules keep priority.
     final_messages = apply_project_prompt(final_messages, project_prompt)
     final_messages = service._attach_to_latest_user_message(final_messages, attachments or [])
+    deep_read_blocks: dict = {}
     if has_attachments:
         final_messages = service._add_attachment_grounding_instruction(final_messages)
         if deep_read:
-            final_messages = await _apply_deep_read(
+            final_messages, deep_read_blocks = await _apply_deep_read(
                 service, final_messages, conversation_id=conversation_id, last_user_msg=last_user_msg,
                 attachment_visual_sources=attachment_visual_sources, attachments=attachments,
                 progress=progress, trace=trace,
@@ -183,6 +184,9 @@ async def prepare_answer(service, *, user_id, conversation_id, messages, use_rag
                     visual_preflight_decision.known_visual_affordance,
                 )
                 preverified_image_blocks = {}
+        if deep_read_blocks:
+            # Zoom crops the reader inspected come first; the regular PDF visuals follow.
+            preverified_image_blocks = {**deep_read_blocks, **(preverified_image_blocks or {})}
         logger.info(
             "visual.preverified_inventory_ready conversation_id=%s available_image_count=%s has_attachment_visual_sources=%s",
             conversation_id,
@@ -222,25 +226,54 @@ async def prepare_answer(service, *, user_id, conversation_id, messages, use_rag
 
 async def _apply_deep_read(service, final_messages, *, conversation_id, last_user_msg,
                            attachment_visual_sources, attachments, progress, trace):
-    """Run PDF圖文精讀 and append its notes; leave messages unchanged on any failure."""
+    """Run PDF圖文精讀, append its notes and prepare zoom crops as answer images.
+
+    Returns:
+        ``(messages, image_blocks)``. On any failure the messages are unchanged
+        and no blocks are returned, so the turn continues on the normal path.
+    """
+    from services.agent_harness.cache import shared_deep_read_cache
     from services.orchestration.deep_read import build_deep_read_instruction, run_deep_read, select_deep_read_source
 
     source, pdf_count = select_deep_read_source(attachment_visual_sources, attachments)
     if source is None:
         logger.info("deep_read.fallback conversation_id=%s reason=no_pdf_bytes", conversation_id)
-        return final_messages
+        return final_messages, {}
     trace.mark("deep_read_started")
-    outcome = await run_deep_read(
+    run = await run_deep_read(
         service.client, conversation_id=conversation_id, last_user_msg=last_user_msg,
-        source=source, settings=settings, progress=progress,
+        source=source, settings=settings, progress=progress, cache=shared_deep_read_cache(settings),
     )
     trace.mark("deep_read_finished")
-    if outcome is None:
-        return final_messages
-    instruction = build_deep_read_instruction(outcome, pdf_count=pdf_count)
+    if run is None:
+        return final_messages, {}
+    instruction = build_deep_read_instruction(run.outcome, pdf_count=pdf_count)
     for message in final_messages:
         if message.get("role") == "system" and isinstance(message.get("content"), str):
             message["content"] = f'{message["content"]}\n\n{instruction}'
-            return final_messages
-    final_messages.insert(0, {"role": "system", "content": instruction})
-    return final_messages
+            break
+    else:
+        final_messages.insert(0, {"role": "system", "content": instruction})
+    blocks = await _deep_read_image_blocks(service, run.candidates, conversation_id=conversation_id,
+                                           last_user_msg=last_user_msg)
+    return final_messages, blocks
+
+
+async def _deep_read_image_blocks(service, candidates, *, conversation_id, last_user_msg):
+    """Turn zoom crops into verified answer image blocks; never fails the turn."""
+    if not candidates or not settings.enable_visual_preflight:
+        return {}
+    started = time.monotonic()
+    try:
+        blocks = await service.output_image_service.prepare_attachment_image_blocks(
+            candidates=candidates, user_msg=last_user_msg, conversation_id=conversation_id,
+            model_client=service.client,
+            deadline=started + max(0.5, float(settings.pdf_attachment_visual_preflight_budget_seconds)),
+        )
+    except Exception as exc:
+        logger.warning("agent_harness.answer_images_failed conversation_id=%s reason=%s",
+                       conversation_id, type(exc).__name__)
+        return {}
+    logger.info("agent_harness.answer_images_prepared conversation_id=%s image_count=%s elapsed_ms=%s",
+                conversation_id, len(blocks), int((time.monotonic() - started) * 1000))
+    return blocks

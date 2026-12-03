@@ -146,6 +146,21 @@ def test_instruction_marks_notes_as_data_and_discloses_coverage():
     assert "<reading_notes>\n- p.2: 6.2\n</reading_notes>" in text and "<survey_notes>" in text
 
 
+def test_coverage_rule_is_required_only_when_coverage_is_partial():
+    full = SimpleNamespace(notes="n", survey_notes="", page_count=3, pages_as_image=[1, 2, 3],
+                           pages_text_only=[], pages_unread=[])
+    partial = SimpleNamespace(notes="n", survey_notes="", page_count=3, pages_as_image=[1],
+                              pages_text_only=[3], pages_unread=[2])
+    assert "回答的第一句必須" not in build_deep_read_instruction(full, pdf_count=1)
+    assert "回答的第一句必須" in build_deep_read_instruction(partial, pdf_count=1)
+
+
+def test_plain_progress_frames_keep_their_exact_shape():
+    assert progress_event("visual_planning", 1, 3) == (
+        'event: progress\ndata: {"step": "visual_planning", "current": 1, "total": 3}\n\n')
+    assert progress_event("composing") == 'event: progress\ndata: {"step": "composing"}\n\n'
+
+
 def test_progress_event_carries_action_and_bounded_page_span():
     frame = progress_event("deep_reading", 12, 41, action="view", pages=(7, 12, 99))
     payload = json.loads(frame.split("data: ", 1)[1])

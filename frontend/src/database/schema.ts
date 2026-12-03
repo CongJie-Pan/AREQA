@@ -85,7 +85,20 @@ export interface AttachmentMetadata {
 }
 
 /** A tool or tutor mode attached to a user message. */
-export type RequestMode = 'create_image' | 'english_tutor';
+export type RequestMode = 'create_image' | 'english_tutor' | 'pdf_visual_read';
+
+/** One PDF圖文精讀 step kept with an answer: codes and numbers only, never page text. */
+export interface MessageActivityEntry {
+  action: 'outline' | 'view' | 'zoom' | 'text' | 'notes';
+  /** Page span `[first]` or `[first, last]`. */
+  pages?: number[];
+  /** Pages seen so far when the step reported. */
+  current?: number;
+  /** Total pages in the PDF. */
+  total?: number;
+  /** How long the step took, in milliseconds. */
+  durationMs?: number;
+}
 
 /** Bounded, display-only thumbnail persisted with attachment metadata. */
 export interface AttachmentPreview {
@@ -235,6 +248,8 @@ export interface Message {
   }>;
   /** Structured paragraph and image blocks for illustrated answers. */
   answerBlocks?: AnswerBlock[];
+  /** PDF圖文精讀 steps behind this answer (assistant messages only, at most 24). */
+  activity?: MessageActivityEntry[];
   /** Suggested follow-up questions (optional) */
   suggestions?: string[];
   /** User feedback for assistant messages. */

@@ -700,6 +700,18 @@ If a flag-off regression fails, fix it before anything else: it means existing l
 
 ### Phase 5: Learner Experience — Step Activity, Answer Images, Follow-Up Cache and Coverage
 
+> **Implementation note (2026-12-03).**
+>
+> - **Migration:** `supabase/migrations/20261203000000_message_activity.sql`. The static test checks ordering only against the previous newest migration, so later migrations don't break it.
+> - **Cache:** entries hold page renders plus a JSON value with `notes` and coverage (`as_image`, `text_only`). This lets a follow-up keep the earlier coverage, so it doesn't wrongly say "unread pages".
+> - **Answer images:** they come from the regions the model zoomed into (at most 2, newest first, slot ids `pdf_deep_N`). They pass through `prepare_attachment_image_blocks()` and are merged ahead of the regular PDF visuals.
+> - **Activity scope:** it is synced on the owner `messages` table only. Collaborative history (`collaborationSync`) does not carry it yet.
+> - **Live result** (`test_live_deep_read_stage_builds_cited_instruction`):
+>   - First read: 49.8 s.
+>   - Cached follow-up: 6.7 s, with frames `outline → zoom` and 14.0 found.
+>   - Answer crops: 2.
+> - **Not yet done:** the migration is not applied to staging or production, and browser Acts 01–05 have not been run.
+
 > ⚠️ **Database migration required.** This phase adds the column `public.messages.activity`. The developer must do all of the following:
 >
 > 1. **Create** `supabase/migrations/<YYYYMMDDHHMMSS>_message_activity.sql`. Use the implementation date as the timestamp, and make sure it sorts after the newest file in `supabase/migrations/`.

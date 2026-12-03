@@ -102,15 +102,31 @@ async def test_live_deep_read_stage_builds_cited_instruction(live_client):
     settings = SimpleNamespace(document_deep_read_model=LIVE_MODEL, document_deep_read_budget_seconds=120.0,
                                document_deep_read_max_steps=4, document_deep_read_max_images=6,
                                document_deep_read_max_pages=80)
-    outcome = await run_deep_read(
-        live_client, conversation_id="live-test", settings=settings,
+    from services.agent_harness.cache import DeepReadCache
+
+    cache = DeepReadCache()
+    run = await run_deep_read(
+        live_client, conversation_id="live-test", settings=settings, cache=cache,
         last_user_msg="請用圖片讀這份簡報。第 29 頁 Control 組的網路圖中 IB 到 ER 是多少？",
         source=DeepReadSource("deck.pdf", DECK.read_bytes()),
         progress=lambda step, current, total, **detail: frames.append(detail.get("action")),
     )
 
-    assert outcome is not None
-    instruction = build_deep_read_instruction(outcome, pdf_count=1)
+    assert run is not None and not run.cache_hit
+    instruction = build_deep_read_instruction(run.outcome, pdf_count=1)
     assert "6.2" in instruction and "以圖片看過: 1-41" in instruction
     assert frames[0] == "outline" and "view" in frames
-    print(f"\nlive stage: frames={frames} elapsed_ms={outcome.elapsed_ms}")
+
+    frames.clear()
+    follow_up = await run_deep_read(
+        live_client, conversation_id="live-test", settings=settings, cache=cache,
+        last_user_msg="那第 29 頁 IB 到 SA 呢？",
+        source=DeepReadSource("deck.pdf", DECK.read_bytes()),
+        progress=lambda step, current, total, **detail: frames.append(detail.get("action")),
+    )
+    assert follow_up is not None and follow_up.cache_hit
+    assert "view" not in frames[1:2] or len(frames) <= 4
+    assert follow_up.outcome.elapsed_ms < run.outcome.elapsed_ms
+    assert "14.0" in follow_up.outcome.notes
+    print(f"\nlive stage: first_ms={run.outcome.elapsed_ms} follow_up_ms={follow_up.outcome.elapsed_ms} "
+          f"follow_up_frames={frames} crops={len(run.candidates)}")

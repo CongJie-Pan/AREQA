@@ -16,7 +16,7 @@ import { createMathPlugin } from '@streamdown/math';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import { ArrowLeft, Ellipsis, Copy, Download, Maximize2, RefreshCw, Edit, CornerDownRight, ThumbsDown, ThumbsUp, ExternalLink, Trash2, X, Bookmark, Volume2, VolumeX, Type, Heading1, Heading2, Heading3, Heading4, List, ListOrdered, Table2, Image as ImageIcon, TextQuote, Code2, ImagePlus, BookOpen } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Copy, Download, Maximize2, RefreshCw, Edit, CornerDownRight, ThumbsDown, ThumbsUp, ExternalLink, Trash2, X, Bookmark, Volume2, VolumeX, Type, Heading1, Heading2, Heading3, Heading4, List, ListOrdered, Table2, Image as ImageIcon, TextQuote, Code2, ImagePlus, BookOpen, FileSearch } from 'lucide-react';
 import type { MenuProps } from 'antd';
 import { Button, Dropdown, Input, Modal, Tooltip, App } from 'antd';
 import { BranchIcon } from '@/components/ConversationBranch/BranchIcon';
@@ -24,7 +24,7 @@ import { ThinkingPanel } from '@/components/ThinkingPanel';
 import { SuggestedQuestions } from '@/components/SuggestedQuestions';
 import { Citations } from '@/components/Citations';
 import { RAGStatusPanel } from '@/components/RAGStatusPanel';
-import { TurnProgress, type TurnProgressProps } from './TurnProgress';
+import { ActivitySummary, TurnProgress, type TurnProgressProps } from './TurnProgress';
 import type { CitationSource } from '@/components/Citations';
 import type { DisplayMessage, StreamingImageSlot } from '@/store/chat';
 import type {
@@ -1949,6 +1949,7 @@ function LiveOrderedAnswerRenderer({
 const REQUEST_MODE_DISPLAY: Record<RequestMode, { Icon: typeof ImagePlus; labelKey: TranslationKey }> = {
   create_image: { Icon: ImagePlus, labelKey: 'requestModeCreateImage' },
   english_tutor: { Icon: BookOpen, labelKey: 'requestModeEnglishTutor' },
+  pdf_visual_read: { Icon: FileSearch, labelKey: 'requestModePdfVisualRead' },
 };
 
 /** Modes attached to a question, shown inline at the start of the bubble like ChatGPT. */
@@ -2224,6 +2225,7 @@ export const MessageItem = memo(function MessageItem({
         const html = requestModesClipboardHtml(modes, {
           create_image: t('requestModeCreateImage'),
           english_tutor: t('requestModeEnglishTutor'),
+          pdf_visual_read: t('requestModePdfVisualRead'),
         }, displayContent);
         await navigator.clipboard.write([new ClipboardItem({
           'text/plain': new Blob([displayContent], { type: 'text/plain' }),
@@ -2697,6 +2699,10 @@ export const MessageItem = memo(function MessageItem({
           <div className={cx(styles.bubbleWrapper, 'bubbleWrapper')}>
             {/* Turn progress - one line naming the current step until the first answer token */}
             {showTurnProgress && progress && <TurnProgress {...progress} />}
+            {/* PDF圖文精讀: the steps behind this answer, kept after the live progress ends. */}
+            {!showTurnProgress && !message.isStreaming && Boolean(message.activity?.length) && (
+              <ActivitySummary activity={message.activity!} />
+            )}
 
             {/* RAG Status Panel - Should be at the top and only visible before thinking or content starts */}
             {!isImageGenerationPending && ragInfo && ragInfo.status !== 'idle' && ragInfo.status !== 'done' && !thinking?.isThinking && !thinking?.content && !message.content && (

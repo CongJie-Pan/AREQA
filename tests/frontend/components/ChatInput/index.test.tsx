@@ -270,6 +270,7 @@ describe('ChatInput', () => {
     mockOnSend.mockResolvedValue({ completed: true });
     render(<ChatInput onSend={mockOnSend} />);
     expect(screen.getByTestId('pdf-visual-read-token')).toHaveTextContent('PDF圖文精讀');
+    expect(screen.getByTestId('pdf-visual-read-wait')).toHaveTextContent('約 30–60 秒');
 
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '整理重點' } });
     fireEvent.click(screen.getByLabelText('發送訊息'));

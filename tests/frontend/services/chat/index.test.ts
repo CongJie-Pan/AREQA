@@ -539,6 +539,9 @@ describe('Chat Service', () => {
       const optionsOf = (call: number) => vi.mocked(createChatStream).mock.calls[call][8];
       expect(optionsOf(0)).toMatchObject({ deepRead: true });
       expect(optionsOf(1)).not.toHaveProperty('deepRead');
+      const modesOf = (call: number) => vi.mocked(mockChatStore.addUserMessage).mock.calls[call][3];
+      expect(modesOf(0)).toEqual(['pdf_visual_read']);
+      expect(modesOf(1)).toEqual([]);
     });
 
     it('returns an incomplete result when the stream reports an error', async () => {
