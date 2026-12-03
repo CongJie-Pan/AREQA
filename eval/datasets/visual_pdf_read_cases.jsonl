@@ -1,0 +1,10 @@
+{"case_id": "fig_ib_er", "type": "figure_only", "page": 29, "question": "第 29 頁 Fig. 9（Control）的網路圖中，IB 指向 ER 的箭頭數值是多少？", "expected": "6.2", "distractors": ["14.0", "5.2", "2.4"]}
+{"case_id": "fig_laai_ra", "type": "figure_only", "page": 29, "question": "第 29 頁 Fig. 8（Experimental）的網路圖中，LA.AI 指向 RA 的箭頭數值是多少？", "expected": "7.5", "distractors": ["10.4", "11.2", "19.0"]}
+{"case_id": "fig_ib_name", "type": "figure_only", "page": 29, "question": "第 29 頁 Fig. 9 右側代碼表中，IB 的全名（code name）是什麼？請用英文原文回答。", "expected": "Information Borrowing", "distractors": []}
+{"case_id": "fig_ej_name", "type": "figure_only", "page": 29, "question": "第 29 頁 Fig. 8 代碼表中，EJ 的全名（code name）是什麼？請用英文原文回答。", "expected": "Evaluation Judgment", "distractors": []}
+{"case_id": "fig_ctrl_codes", "type": "figure_only", "page": 29, "question": "第 29 頁 Fig. 9 右側代碼表一共列出幾個代碼？只回答數字。", "expected": "5", "distractors": ["9"]}
+{"case_id": "txt_post_qv_exp", "type": "text_only", "page": 26, "question": "第 26 頁後測（Table 6）中，實驗組 Questioning & verification 的平均數是多少？", "expected": "26.48", "distractors": ["22.03", "20.84"]}
+{"case_id": "txt_cohen_d", "type": "text_only", "page": 26, "question": "第 26 頁後測中，Questioning & verification 的 Cohen's d 是多少？", "expected": "1.05", "distractors": ["0.78", "0.70"]}
+{"case_id": "txt_chi_square", "type": "text_only", "page": 27, "question": "第 27 頁 SOLO 分析的卡方值 χ² 是多少？", "expected": "118.63", "distractors": []}
+{"case_id": "txt_solo_kappa", "type": "text_only", "page": 24, "question": "第 24 頁中，SOLO 編碼的 κ（kappa）是多少？", "expected": ".86", "distractors": [".83", ".82"]}
+{"case_id": "txt_ctrl_extended", "type": "text_only", "page": 27, "question": "第 27 頁中，控制組 Extended structure 的百分比是多少？", "expected": "6.2%", "distractors": ["17.5%", "11.9%"]}

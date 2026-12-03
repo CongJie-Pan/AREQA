@@ -1078,6 +1078,12 @@ If plain `progress` frames change shape, or the normal-route image tests regress
 
 ### Phase 6: Evaluation Against the Current Path
 
+> **Result (2026-12-03):** both variants score 10/10 on the deck. The current native-PDF path is about 6× faster.
+>
+> Per this phase's gate, `enable_document_deep_read` stays off. Its value is limited to PDFs that reach the model as text: the large-PDF path and over-budget follow-ups.
+>
+> See `agentic_readPDF_probe_results.md` § Phase 6. The `llm_judge_eval.py` baseline-regression rerun needs a running AREQA server and was not run; untagged cache keys are unchanged by construction and by unit test.
+
 #### Problem
 
 Without measurement, there is no evidence that the harness beats the existing pre-selection path enough to justify its cost and latency.

@@ -37,3 +37,31 @@ Companion to `agentic_readPDF_planning.md`. This document records Phase 1 eviden
 | Survey + zoom/read_text-only loop (adopted) | 41 / 41 | 32–54 s | 61–67k / 3.6–5.5k | Figure-only IB → ER = 6.2 found via zoom |
 
 The survey stage takes about 22–25 s, 7 batches of 6 pages with concurrency 4. The chip's wait hint should read "約需 30–60 秒".
+
+## Phase 6: Current path vs PDF圖文精讀 (live, 2026-12-03, gemini-3.8-flash)
+
+- **Runner:** `eval/visual_pdf_read_eval.py`, with dataset `eval/datasets/visual_pdf_read_cases.jsonl`.
+  - 5 figure-only cases: slide-29 edge values and code names that exist only inside the figure image.
+  - 5 text-only controls.
+- **Scoring:** exact match.
+- **Baseline variant:** the original PDF is sent as an OpenRouter `file` part. Production does the same for a normal-size first upload, and for follow-ups up to 10 MB.
+- **Output:** answers are cached per variant in the git-ignored `eval/outputs/`.
+
+| Variant | Figure-only accuracy | Text-only accuracy | p50 / p90 latency | Mean prompt / completion tokens | Pages seen as images |
+|---|---|---|---|---|---|
+| baseline (native PDF) | 5/5 | 5/5 | 5.8 s / 15.7 s | 21.7k / 41 | n/a (provider-side) |
+| deep_read | 5/5 | 5/5 | 37.5 s / 53.6 s | 63.6k / 4.1k | 41/41 (100%) |
+
+### Decision: keep `enable_document_deep_read` off
+
+On this deck, PDF圖文精讀 does not beat the current path. Gemini already reads natively attached PDFs as page images, so even the figure-only values (IB → ER = 6.2, LA.AI → RA = 7.5, and the code names in the figure tables) are answered correctly at about 1/6 of the latency and 1/3 of the tokens.
+
+The harness still adds value only where the current path does not send page images:
+
+- **Large PDFs that become text** (`PdfTextPart`, the large-PDF path) and follow-ups over `chat_upload_native_followup_bytes`. Those turns lose every figure.
+- **Main models without native PDF vision.**
+- **Learner-visible guarantees:** step activity, coverage disclosure, and zoom crops embedded in the answer.
+
+### Next step
+
+Before turning the flag on, add eval cases that go through the large-PDF text path, where the baseline should fail on figure-only questions, and rerun. Alternatively, limit the route to turns whose PDF did not go native. Until then, the toggle remains off server-side; the backend ignores `deep_read`.

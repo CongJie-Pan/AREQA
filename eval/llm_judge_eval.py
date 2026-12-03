@@ -178,6 +178,56 @@ def resolve_eval_skill_context(tutor_profile: str) -> EvalSkillContext:
     raise ValueError(f"unsupported tutor profile for eval: {tutor_profile}")
 
 
+def candidate_url_for_variant(url: str, variant: str) -> str:
+    """Tag the candidate URL with ``?variant=`` so cached answers never mix across paths.
+
+    The backend ignores the query string; it only changes the cache key. An
+    empty variant keeps the URL (and every existing cache entry) unchanged.
+    """
+    if not variant:
+        return url
+    return f"{url}{'&' if '?' in url else '?'}variant={variant}"
+
+
+_NUMBER = re.compile(r"(?<![\d.])[-+]?(?:\d+(?:\.\d+)?|\.\d+)")
+
+
+def _numbers(text: str) -> list[float]:
+    return [float(match) for match in _NUMBER.findall(text.replace(",", ""))]
+
+
+def exact_match_score(answer: str, expected: str, *, tolerance: float = 0.011) -> bool:
+    """Score a figure-value answer by exact match.
+
+    Numbers match within ``tolerance`` after stripping units and percent signs
+    (".86" equals "0.86", "6.2%" equals "6.2"). Text answers match
+    case-insensitively as a substring with whitespace collapsed.
+
+    Args:
+        answer: Model answer text.
+        expected: Expected value, e.g. ``"6.2"``, ``"6.2%"`` or ``"Information Borrowing"``.
+        tolerance: Absolute numeric tolerance.
+
+    Returns:
+        True when the expected value appears in the answer.
+    """
+    expected_numbers = _numbers(expected)
+    if not expected_numbers:
+        return " ".join(expected.lower().split()) in " ".join(answer.lower().split())
+    return any(abs(value - expected_numbers[0]) <= tolerance for value in _numbers(answer))
+
+
+def states_distractor(answer: str, expected: str, distractors: list[str] | tuple[str, ...]) -> bool:
+    """Return True when the answer gives a known wrong value (another edge or page) instead of the expected one.
+
+    Answers may mention neighbouring values as context, so this is reported
+    as a diagnostic and never changes the exact-match score.
+    """
+    if exact_match_score(answer, expected):
+        return False
+    return any(exact_match_score(answer, wrong) for wrong in distractors)
+
+
 def cache_key(*parts: Any) -> str:
     payload = json.dumps(parts, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -719,7 +769,7 @@ def run_case(
     skill_context = skill_context or resolve_eval_skill_context(args.tutor_profile)
     candidate_key = cache_key(
         "candidate",
-        args.candidate_url,
+        candidate_url_for_variant(args.candidate_url, getattr(args, "variant", "")),
         args.no_rag,
         args.max_tokens,
         args.temperature,
@@ -838,6 +888,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Evaluate only the specified case id. Repeat for multiple cases.",
     )
     parser.add_argument("--max-cases", type=int, default=0, help="Limit cases for smoke runs. 0 means all.")
+    parser.add_argument(
+        "--variant",
+        default="",
+        help="Tag candidate cache keys (e.g. deep_read) so answers from different paths never mix.",
+    )
     parser.add_argument("--max-tokens", type=int, default=2400)
     parser.add_argument("--judge-max-tokens", type=int, default=3500)
     parser.add_argument("--temperature", type=float, default=0.2)
