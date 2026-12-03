@@ -154,9 +154,10 @@ class Settings(BaseSettings):
     pdf_paper_visual_planner_max_pages_scanned: int = 20
     pdf_paper_visual_planner_context_chars: int = 16000
     # PDF圖文精讀: learner-chosen visual reading of an attached PDF through the
-    # bounded agent harness. Off by default; any failure falls back to the
-    # normal attachment path.
-    enable_document_deep_read: bool = False
+    # bounded agent harness. On by default because it runs only when the learner
+    # turns it on (or asks to read the PDF as images); set false as a kill switch.
+    # Any failure falls back to the normal attachment path.
+    enable_document_deep_read: bool = True
     document_deep_read_model: str = "google/gemini-3.8-flash"
     document_deep_read_max_steps: int = 4
     document_deep_read_max_images: int = 6
