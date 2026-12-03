@@ -322,6 +322,15 @@ The skill is a prompt module, `visual_pdf_read`. It tells the model to:
 4. zoom into dense figures;
 5. finish with reading notes that cite page numbers.
 
+> **Implementation note (2026-12-03): survey then zoom.** A first live run let the loop view the 41-page deck batch by batch. Every round re-sent all earlier images, so each step was slower than the last (3.6 s → 22 s). After 30 pages and 111k prompt tokens, the model returned empty notes.
+>
+> The skill now runs in two stages:
+>
+> 1. **Survey** (`survey_document`, a fixed workflow): every page is rendered and read in parallel batches of 6, with concurrency 4, and each call sees only its own batch.
+> 2. **Agent loop:** it starts from the survey notes and is granted only `zoom` and `read_text`. Follow-ups that have cached notes skip the survey and may use `view_pages`, `zoom`, and `read_text`.
+>
+> `run_visual_pdf_read()` wraps both stages. Live result on the deck: 41/41 pages seen as images, IB → ER = 6.2 found after two zooms, 31.6 s, about 63k prompt tokens. The loop also gained an `empty_answer` recovery (one forced text call) and a `before_final` hook for the "writing notes" progress step.
+
 #### Implementation
 
 > Context: Every tool function needs a Google-style docstring that states its input bounds and failure semantics. Out-of-range pages and invalid bboxes return a tool error; they never raise. The skill module documents why reference pages are read as text: cost. Log `agent_harness.document_tool_completed` with the tool name, the page count, and image bytes as a size bucket. Never log page text.

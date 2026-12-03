@@ -27,3 +27,13 @@ Companion to `agentic_readPDF_planning.md`. This document records Phase 1 eviden
   - Its latency is the highest, because its completion tokens include reasoning. The harness should cap reasoning per step.
   - `anthropic/claude-haiku-5.5` is the fastest alternative, if latency matters more than token cost.
 - **The Phase 1 gate passes**, so the design proceeds unchanged.
+
+## Phase 3: Full-deck reading (live, 2026-12-03, gemini-3.8-flash, reasoning cap 512)
+
+| Design | Pages seen as images | Time | Prompt / completion tokens | Result |
+|---|---|---|---|---|
+| Pure tool loop (`view_pages` batches) | 30 / 41 | 78 s | 111k / 0.2k | Empty notes; stopped early |
+| Survey + loop with all tools | 41 / 41 | 60 s | 79k / 7k | Loop re-viewed pages 1–16 and hit the image cap |
+| Survey + zoom/read_text-only loop (adopted) | 41 / 41 | 32–54 s | 61–67k / 3.6–5.5k | Figure-only IB → ER = 6.2 found via zoom |
+
+The survey stage takes about 22–25 s, 7 batches of 6 pages with concurrency 4. The chip's wait hint should read "約需 30–60 秒".

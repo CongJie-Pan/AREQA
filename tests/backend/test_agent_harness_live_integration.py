@@ -63,3 +63,27 @@ async def test_live_tool_round_trip_completes(live_client):
     assert seen == [14]
     assert "42" in result.text
     assert result.stop_reason == "completed"
+
+
+@pytest.mark.asyncio
+async def test_live_visual_read_of_deck_finds_figure_only_value(live_client):
+    if not DECK.exists():
+        pytest.skip("temp/test_pdf.pdf not present")
+    from services.agent_harness.skills.visual_pdf_read import run_visual_pdf_read
+    from services.agent_harness.tools.document import DocumentSession
+
+    session = DocumentSession(DECK.read_bytes(), "deck.pdf")
+    try:
+        outcome = await run_visual_pdf_read(
+            live_client, LIVE_MODEL, session,
+            "請用圖片讀這份簡報。第 29 頁 Control 組的網路圖中 IB 到 ER 是多少？",
+            conversation_id="live-test", deadline_seconds=120, extra_body={"reasoning": {"max_tokens": 512}},
+        )
+    finally:
+        session.close()
+
+    assert outcome.pages_as_image == list(range(1, 42))
+    assert "6.2" in outcome.notes
+    assert len(outcome.steps) <= 4
+    print(f"\nlive deck: stop={outcome.stop_reason} steps={[s.action for s in outcome.steps]} "
+          f"elapsed_ms={outcome.elapsed_ms} tokens={outcome.prompt_tokens}/{outcome.completion_tokens}")

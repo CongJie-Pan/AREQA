@@ -103,7 +103,8 @@ class HarnessResult:
 
     Attributes:
         text: Final model text (evidence for the answer pipeline). Never logged.
-        stop_reason: ``completed``, ``max_steps``, ``max_images`` or ``deadline``.
+        stop_reason: ``completed``, ``max_steps``, ``max_images``, ``deadline``
+            or ``empty_answer`` (the model stopped without text; a final call recovered it).
         steps: Executed tool calls in order.
         images_used: Images returned to the model.
         prompt_tokens: Summed prompt tokens reported by the provider.

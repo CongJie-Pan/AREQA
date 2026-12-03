@@ -40,7 +40,8 @@ class HarnessError(RuntimeError):
         self.reason = reason
 
 
-def _data_uri(png: bytes) -> str:
+def png_data_uri(png: bytes) -> str:
+    """Encode PNG bytes as a data URI for image parts."""
     return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
 
 
@@ -60,7 +61,7 @@ def append_tool_result(
     if not result.images:
         messages.append({"role": "tool", "tool_call_id": call_id, "content": result.text})
         return
-    image_parts = [{"type": "image_url", "image_url": {"url": _data_uri(png)}} for png in result.images]
+    image_parts = [{"type": "image_url", "image_url": {"url": png_data_uri(png)}} for png in result.images]
     if pattern == "user_followup_image":
         messages.append({"role": "tool", "tool_call_id": call_id, "content": result.text + " (images follow)"})
         messages.append({"role": "user", "content": [{"type": "text", "text": "[tool result images]"}, *image_parts]})
@@ -125,6 +126,7 @@ async def run_harness(
     on_progress: ProgressCallback | None = None,
     image_pattern: str = "tool_image",
     extra_body: dict[str, Any] | None = None,
+    before_final: Callable[[], Awaitable[Any]] | None = None,
 ) -> HarnessResult:
     """Run the model with ``registry`` tools until it answers or a budget ends.
 
@@ -139,6 +141,8 @@ async def run_harness(
             call. It may be sync or async; its failures are ignored.
         image_pattern: How images are returned (see ``append_tool_result``).
         extra_body: Optional provider fields (e.g. a reasoning cap).
+        before_final: Optional async hook awaited right before the forced
+            text-only call (used to show a "writing notes" progress step).
 
     Returns:
         ``HarnessResult`` with final text, stop reason and a safe step trace.
@@ -192,7 +196,11 @@ async def run_harness(
         calls = list(getattr(message, "tool_calls", None) or [])
         if not calls:
             result.text = message.content or ""
-            return _finish(result, "completed", started, conversation_id)
+            if result.text.strip():
+                return _finish(result, "completed", started, conversation_id)
+            # Some providers end a tool loop with an empty message; ask once more for the text.
+            stop_reason = "empty_answer"
+            break
         conversation.append({
             "role": "assistant",
             "content": message.content or "",
@@ -243,6 +251,13 @@ async def run_harness(
         "agent_harness.budget_exhausted conversation_id=%s reason=%s steps=%s images=%s",
         conversation_id, stop_reason, len(result.steps), result.images_used,
     )
+    if before_final is not None:
+        try:
+            await before_final()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.debug("agent_harness.progress_callback_failed")
     conversation.append({"role": "user", "content": FINAL_CALL_INSTRUCTION})
     remaining = deadline - time.monotonic()
     # Tools stay declared so providers accept the earlier tool messages, but none may run.
