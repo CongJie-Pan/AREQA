@@ -521,6 +521,26 @@ describe('Chat Service', () => {
       );
     });
 
+    it('sends the PDF圖文精讀 toggle with text turns but never with voice turns', async () => {
+      vi.mocked(getCurrentUserId).mockReturnValue(null);
+      mockChatStore.messages = [];
+      (mockChatStore as Record<string, unknown>).pdfVisualRead = true;
+      vi.mocked(createChatStream).mockImplementation(async (_messages, callbacks) => {
+        callbacks.onContent('ok');
+        await callbacks.onDone();
+      });
+      try {
+        await sendMessage('用圖片讀', 'guest-deep-read');
+        await sendMessage('語音提問', 'guest-deep-read', [], { responseMode: 'voice' });
+      } finally {
+        (mockChatStore as Record<string, unknown>).pdfVisualRead = false;
+      }
+
+      const optionsOf = (call: number) => vi.mocked(createChatStream).mock.calls[call][8];
+      expect(optionsOf(0)).toMatchObject({ deepRead: true });
+      expect(optionsOf(1)).not.toHaveProperty('deepRead');
+    });
+
     it('returns an incomplete result when the stream reports an error', async () => {
       mockChatStore.messages = [{ id: 'msg-prev', role: 'user', content: 'previous' }];
 

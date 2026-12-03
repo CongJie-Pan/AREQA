@@ -438,6 +438,18 @@ If the live case misses 14.0, tune the skill or the zoom DPI before moving on. D
 
 ### Phase 4: PDF圖文精讀 Toggle, Route Wiring, Progress and Fallback
 
+> **Implementation note (2026-12-03).**
+>
+> - **Where the stage runs.** It runs in `services/orchestration/deep_read.py` and is called from `prepare_answer()`. The notes join the system prompt as reference data, and the normal answer engine still writes the reply.
+> - **Follow-up turns.** The stage reads the re-sent original PDF (the `file` part). If only text was stored, there are no PDF bytes, so it logs `deep_read.fallback reason=no_pdf_bytes` and the turn continues normally.
+> - **Progress frames.** `deep_reading` frames already carry `action` and `pages` (planned for Phase 5), because the survey emits one `view` frame per batch. The frontend merges page batches into one row and shows each zoom or text read as its own row.
+> - **Request flag.** `deepRead` is sent only when the toggle is on. Voice turns and Topic Finder never send it.
+> - **Text trigger.** It uses explicit modality phrases (用圖片 / 以圖片 / 看圖 / 圖文精讀 / as images / visually …) plus a read verb. A negation within 12 characters before the modality cancels it.
+> - **Live smoke (`test_live_deep_read_stage_builds_cited_instruction`):**
+>   - Frames: outline → 7 page batches → 2 zooms.
+>   - Result: 41/41 pages seen as images, and 6.2 is cited.
+>   - Time: 36 s.
+
 #### Problem
 
 The harness exists, but no learner request reaches it, and the learner has no clear control to choose visual reading.

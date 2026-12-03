@@ -28,6 +28,23 @@ describe('TurnProgress', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
+  it('shows PDF圖文精讀 activity like an agent: page batches with counts, zooms with pages', () => {
+    const now = Date.now();
+    renderProgress([
+      { step: 'deep_reading', action: 'outline', current: 0, total: 41, startedAt: now },
+      { step: 'deep_reading', action: 'view', current: 41, total: 41, pages: [37, 41], startedAt: now },
+      { step: 'deep_reading', action: 'text', current: 41, total: 41, pages: [39, 41], startedAt: now },
+      { step: 'deep_reading', action: 'zoom', current: 41, total: 41, pages: [29], startedAt: now },
+    ], true);
+
+    expect(screen.getByTestId('turn-progress-label')).toHaveTextContent('放大查看第 29 頁');
+    fireEvent.click(screen.getByRole('button'));
+    const steps = screen.getByTestId('turn-progress-steps');
+    expect(steps).toHaveTextContent('正在檢視 PDF 結構');
+    expect(steps).toHaveTextContent('逐頁看圖閱讀 PDF 41/41');
+    expect(steps).toHaveTextContent('讀取第 39–41 頁文字');
+  });
+
   it('describes planning as a response approach, not a teaching one', () => {
     renderProgress([{ step: 'planning', startedAt: Date.now() }]);
     const label = screen.getByTestId('turn-progress-label');

@@ -153,6 +153,15 @@ class Settings(BaseSettings):
     pdf_paper_visual_planner_timeout_seconds: float = 2.5
     pdf_paper_visual_planner_max_pages_scanned: int = 20
     pdf_paper_visual_planner_context_chars: int = 16000
+    # PDF圖文精讀: learner-chosen visual reading of an attached PDF through the
+    # bounded agent harness. Off by default; any failure falls back to the
+    # normal attachment path.
+    enable_document_deep_read: bool = False
+    document_deep_read_model: str = "google/gemini-3.8-flash"
+    document_deep_read_max_steps: int = 4
+    document_deep_read_max_images: int = 6
+    document_deep_read_max_pages: int = 80
+    document_deep_read_budget_seconds: float = 90.0
 
     # Backend-only Supabase Storage credentials for persisted PDF visuals.
     # The service role key must never be exposed to browser code.

@@ -38,4 +38,12 @@ describe('chat BFF route: conversation kind', () => {
     await POST(jsonRequest({ messages: [{ role: 'user', content: 'hi' }], ...(kind === undefined ? {} : { conversation_kind: kind }) }) as never);
     expect(forwarded().conversation_kind).toBe('chat');
   });
+
+  it('forwards the PDF圖文精讀 toggle only when it is true', async () => {
+    await POST(jsonRequest({ messages: [{ role: 'user', content: 'hi' }], deep_read: true }) as never);
+    expect(forwarded().deep_read).toBe(true);
+    vi.mocked(fetch).mockClear();
+    await POST(jsonRequest({ messages: [{ role: 'user', content: 'hi' }], deep_read: 'yes' }) as never);
+    expect(forwarded()).not.toHaveProperty('deep_read');
+  });
 });

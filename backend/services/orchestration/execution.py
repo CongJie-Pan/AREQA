@@ -50,7 +50,8 @@ class OrchestrationExecutionMixin:
                       image_attachments: Optional[List[Any]] = None,
                       attachment_manifest: Any = None,
                       isolated_context: bool = False,
-                      project_prompt: str = "") -> AsyncGenerator[str, None]:
+                      project_prompt: str = "",
+                      deep_read: bool = False) -> AsyncGenerator[str, None]:
         last_user_msg = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         # Opt-in text review for the policy shadow experiment; None for everyone else.
         review = shadow_review.start(user_id, last_user_msg, previous_turn(messages))
@@ -163,6 +164,7 @@ class OrchestrationExecutionMixin:
             self, last_user_msg=last_user_msg, run_context=run_context, trace=trace,
             effective_search_mode=effective_search_mode, has_attachments=has_attachments,
             auto_routing_enabled=auto_routing_enabled, use_rag=use_rag, attachments=attachments,
+            deep_read=deep_read, has_pdf=pdf_attachment_count > 0,
         )
         use_web_search = search_decision.should_search
         turn_plan_enabled = bool(settings.enable_turn_plan_runtime)
@@ -398,6 +400,7 @@ class OrchestrationExecutionMixin:
             **({"isolated_context": True} if isolated_context else {}),
             **({"project_prompt": project_prompt} if project_prompt else {}),
             progress=progress_relay.report,
+            **({"deep_read": True} if turn_plan.route.value == "ATTACHMENT_DEEP_READ" else {}),
         ))
         try:
             async for frame in progress_relay.drain_while(preparation):

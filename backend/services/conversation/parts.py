@@ -194,7 +194,7 @@ class PartsContextService:
 
         policy = response_policy or default_response_policy()
         route_name = self._route_name(turn_plan)
-        route_attachment = route_name == "ATTACHMENT_GROUNDED"
+        route_attachment = route_name in {"ATTACHMENT_GROUNDED", "ATTACHMENT_DEEP_READ"}
         route_rag = route_name == "RAG_EXPLICIT"
         route_web = route_name == "WEB_REQUIRED"
         grounded_attachment = has_attachments or route_attachment

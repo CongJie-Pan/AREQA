@@ -315,6 +315,25 @@ describe('chat stream visible latency events', () => {
     expect(payload.use_rag).toBe(false);
   });
 
+  it('sends the PDF圖文精讀 flag with attachments only when it is on', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(streamResponse(['data: [DONE]\n\n'])));
+    const attachment = new File(['%PDF-1.4'], 'deck.pdf', { type: 'application/pdf' });
+    const callbacks = {
+      onThinkingStart: vi.fn(), onThinkingContent: vi.fn(), onThinkingEnd: vi.fn(),
+      onContent: vi.fn(), onCitations: vi.fn(), onDone: vi.fn(), onError: vi.fn(),
+    };
+
+    await createChatStream([{ role: 'user', content: '用圖片讀' }], callbacks, undefined, false, false, 'never',
+      'conversation-deep-read', [attachment], { deepRead: true });
+    await createChatStream([{ role: 'user', content: '一般讀' }], callbacks, undefined, false, false, 'never',
+      'conversation-deep-read', [attachment], {});
+
+    const payloadOf = (call: number) => JSON.parse(String(
+      ((vi.mocked(fetch).mock.calls[call][1] as RequestInit).body as FormData).get('messages')));
+    expect(payloadOf(0).deep_read).toBe(true);
+    expect(payloadOf(1)).not.toHaveProperty('deep_read');
+  });
+
   it('dispatches structured answer blocks from SSE', async () => {
     const blocks = [{ type: 'paragraph', text: '第一段' }];
     vi.stubGlobal(

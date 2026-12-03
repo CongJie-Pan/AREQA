@@ -20,6 +20,25 @@ describe('Chat Store', () => {
     expect(steps[1]).toMatchObject({ current: 3, total: 4 });
   });
 
+  it('shows PDF圖文精讀 page batches as one row and each zoom as its own row', () => {
+    const state = useChatStore.getState();
+    state.startStreaming('assistant-deep-read');
+    state.pushTurnProgress({ step: 'deep_reading', current: 0, total: 41, action: 'outline' });
+    state.pushTurnProgress({ step: 'deep_reading', current: 6, total: 41, action: 'view', pages: [7, 12] });
+    state.pushTurnProgress({ step: 'deep_reading', current: 41, total: 41, action: 'view', pages: [25, 30] });
+    state.pushTurnProgress({ step: 'deep_reading', current: 41, total: 41, action: 'zoom', pages: [29] });
+    state.pushTurnProgress({ step: 'deep_reading', current: 41, total: 41, action: 'zoom', pages: [29] });
+    state.pushTurnProgress({ step: 'deep_reading', current: 41, total: 41, action: 'zoom', pages: [14] });
+    state.pushTurnProgress({ step: 'deep_reading', current: 41, total: 41, action: 'notes' });
+    state.pushTurnProgress({ step: 'composing' });
+
+    const steps = useChatStore.getState().turnProgress;
+    expect(steps.map((entry) => entry.action ?? entry.step)).toEqual(
+      ['outline', 'view', 'zoom', 'zoom', 'notes', 'composing']);
+    expect(steps[1]).toMatchObject({ current: 41, pages: [25, 30] });
+    expect(steps.map((entry) => entry.pages)).toContainEqual([14]);
+  });
+
   it('adds a web search step from the legacy status stream and resets on the next turn', () => {
     const state = useChatStore.getState();
     state.startStreaming('assistant-progress');

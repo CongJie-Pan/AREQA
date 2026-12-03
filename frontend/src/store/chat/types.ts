@@ -5,7 +5,7 @@
 
 import type { AnswerBlock, AttachmentMetadata, Message, MessageFeedback, RequestMode, MessageFeedbackDetails } from '@/database/schema';
 import type { CitationSource } from '@/components/Citations';
-import type { TurnProgressStep, TurnProgressUpdate } from '@/services/chat-stream/types';
+import type { DeepReadAction, TurnProgressStep, TurnProgressUpdate } from '@/services/chat-stream/types';
 
 export type SearchMode = 'auto' | 'always' | 'never';
 export type TutorProfile = 'general' | 'english';
@@ -110,6 +110,11 @@ export interface ChatState {
   forceThink: boolean;
   /** Optional subject tutor profile selected for new outgoing turns. */
   tutorProfile: TutorProfile;
+  /**
+   * PDF圖文精讀: read attached PDFs as page images before answering.
+   * Conversation-scoped: the composer clears it when the active conversation changes.
+   */
+  pdfVisualRead: boolean;
 
   // RAG Visualization State
   /** Current phase of the RAG retrieval pipeline */
@@ -127,6 +132,10 @@ export interface TurnProgressEntry {
   step: TurnProgressStep;
   current?: number;
   total?: number;
+  /** PDF圖文精讀 sub-step, when `step` is `deep_reading`. */
+  action?: DeepReadAction;
+  /** PDF圖文精讀 page span for `action`. */
+  pages?: number[];
   /** Client time (ms) when this step became active. */
   startedAt: number;
 }
@@ -203,6 +212,8 @@ export interface ChatActions {
   toggleThink: () => void;
   /** Select the subject tutor profile for new outgoing turns. */
   setTutorProfile: (profile: TutorProfile) => void;
+  /** Turn PDF圖文精讀 on or off for new outgoing turns. */
+  setPdfVisualRead: (enabled: boolean) => void;
 
   // RAG Visualization
   /** Set the RAG retrieval status and message */

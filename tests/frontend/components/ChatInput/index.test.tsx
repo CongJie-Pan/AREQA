@@ -10,7 +10,13 @@ import { transcribeSpeech } from '@/services/speech/transcription';
 import { UserPreferencesProvider } from '@/contexts/UserPreferencesContext';
 
 vi.mock('@/services/searchDiagnostics', () => ({ logSearchDiagnostic: vi.fn() }));
-vi.mock('@/store/conversation', () => ({ useConversationStore: { getState: () => ({ activeConversationId: 'chat-ui-test' }) } }));
+const conversationState = vi.hoisted(() => ({ activeConversationId: 'chat-ui-test' as string | null }));
+vi.mock('@/store/conversation', () => ({
+  useConversationStore: Object.assign(
+    (selector?: (state: typeof conversationState) => unknown) => (selector ? selector(conversationState) : conversationState),
+    { getState: () => conversationState },
+  ),
+}));
 
 function render(ui: React.ReactNode) {
   return renderWithProviders(<UserPreferencesProvider>{ui}</UserPreferencesProvider>);
@@ -44,6 +50,9 @@ class FakeMediaRecorder {
     this.onstop?.();
   }
 }
+
+let pdfVisualReadOn = false;
+const mockSetPdfVisualRead = vi.fn((enabled: boolean) => { pdfVisualReadOn = enabled; });
 
 describe('ChatInput', () => {
   const mockOnSend = vi.fn();
@@ -85,6 +94,8 @@ describe('ChatInput', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    pdfVisualReadOn = false;
+    conversationState.activeConversationId = 'chat-ui-test';
     window.localStorage.clear();
     window.localStorage.setItem('areqa:interface-language', 'zh-TW');
     Object.defineProperty(URL, 'createObjectURL', {
@@ -126,6 +137,8 @@ describe('ChatInput', () => {
         toggleThink: vi.fn(),
         setTutorProfile: mockSetTutorProfile,
         setQuotedText: mockSetQuotedText,
+        pdfVisualRead: pdfVisualReadOn,
+        setPdfVisualRead: mockSetPdfVisualRead,
       };
       return typeof selector === 'function' ? selector(state) : state;
     });
@@ -237,6 +250,64 @@ describe('ChatInput', () => {
     fireEvent.click(screen.getByLabelText('發送訊息'));
     await waitFor(() => expect(screen.getByLabelText('訊息輸入框')).toHaveValue('畫一張細胞圖'));
     expect(screen.getByLabelText('Cancel Create Image')).toBeInTheDocument();
+  });
+
+  it('turns PDF圖文精讀 on from the add menu and turns Create Image off', async () => {
+    render(<ChatInput onSend={mockOnSend} />);
+    fireEvent.click(screen.getByLabelText('新增'));
+    fireEvent.click(await screen.findByText('Create Image'));
+    expect(screen.getByLabelText('Cancel Create Image')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('新增'));
+    fireEvent.click(await screen.findByText('PDF圖文精讀'));
+
+    expect(mockSetPdfVisualRead).toHaveBeenLastCalledWith(true);
+    await waitFor(() => expect(screen.queryByLabelText('Cancel Create Image')).not.toBeInTheDocument());
+  });
+
+  it('shows the PDF圖文精讀 chip, keeps it after sending, and clears it from the chip', async () => {
+    pdfVisualReadOn = true;
+    mockOnSend.mockResolvedValue({ completed: true });
+    render(<ChatInput onSend={mockOnSend} />);
+    expect(screen.getByTestId('pdf-visual-read-token')).toHaveTextContent('PDF圖文精讀');
+
+    fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '整理重點' } });
+    fireEvent.click(screen.getByLabelText('發送訊息'));
+    await waitFor(() => expect(mockOnSend).toHaveBeenCalledWith('整理重點'));
+    expect(mockSetPdfVisualRead).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('取消 PDF圖文精讀'));
+    expect(mockSetPdfVisualRead).toHaveBeenCalledWith(false);
+  });
+
+  it('turning Create Image on clears PDF圖文精讀', async () => {
+    pdfVisualReadOn = true;
+    render(<ChatInput onSend={mockOnSend} />);
+    fireEvent.click(screen.getByLabelText('新增'));
+    fireEvent.click(await screen.findByText('Create Image'));
+    expect(mockSetPdfVisualRead).toHaveBeenCalledWith(false);
+  });
+
+  it('clears PDF圖文精讀 when the learner switches conversations but not when a draft gets its id', () => {
+    conversationState.activeConversationId = null;
+    pdfVisualReadOn = true;
+    const { rerender } = render(<ChatInput onSend={mockOnSend} />);
+    conversationState.activeConversationId = 'new-chat-id';
+    rerender(<UserPreferencesProvider><ChatInput onSend={mockOnSend} /></UserPreferencesProvider>);
+    expect(mockSetPdfVisualRead).not.toHaveBeenCalled();
+
+    conversationState.activeConversationId = 'other-chat';
+    rerender(<UserPreferencesProvider><ChatInput onSend={mockOnSend} /></UserPreferencesProvider>);
+    expect(mockSetPdfVisualRead).toHaveBeenCalledWith(false);
+  });
+
+  it('hides PDF圖文精讀 in Topic Finder', async () => {
+    pdfVisualReadOn = true;
+    render(<ChatInput onSend={mockOnSend} topicFinder />);
+    expect(screen.queryByTestId('pdf-visual-read-token')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('新增'));
+    await screen.findByText('上傳檔案');
+    expect(screen.queryByText('PDF圖文精讀')).not.toBeInTheDocument();
   });
 
   it('should show and clear the active English Tutor profile chip', () => {

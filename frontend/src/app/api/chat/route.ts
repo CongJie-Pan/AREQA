@@ -46,6 +46,8 @@ interface ChatRequestBody {
   project_id?: string;
   response_mode?: 'text' | 'voice';
   speaking_practice?: boolean;
+  /** PDF圖文精讀 toggle; forwarded only when true. */
+  deep_read?: boolean;
   force_think?: boolean;
   temperature?: number;
   top_p?: number;
@@ -287,6 +289,7 @@ export async function POST(request: NextRequest) {
             ? { project_id: body.project_id } : {}),
           response_mode: body.response_mode === 'voice' ? 'voice' : 'text',
           speaking_practice: body.speaking_practice === true,
+          ...(body.deep_read === true ? { deep_read: true } : {}),
           force_think: body.force_think || false,
           temperature: body.temperature ?? 0.0,
           top_p: body.top_p ?? 0.9,

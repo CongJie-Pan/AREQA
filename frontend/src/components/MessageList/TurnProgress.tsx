@@ -26,6 +26,7 @@ const STEP_KEYS: Record<TurnProgressStep, TranslationKey> = {
   visual_planning: 'progress.visualPlanning',
   visual_understanding: 'progress.visualUnderstanding',
   reading_documents: 'progress.readingDocuments',
+  deep_reading: 'progress.deepReadView',
   composing: 'progress.composing',
 };
 
@@ -174,7 +175,7 @@ export interface TurnProgressProps {
  *   Label text and an optional "current/total" suffix.
  */
 export function describeStep(
-  entry: Pick<TurnProgressEntry, 'step' | 'current' | 'total'>,
+  entry: Pick<TurnProgressEntry, 'step' | 'current' | 'total' | 'action' | 'pages'>,
   t: (key: TranslationKey, params?: Record<string, string | number>) => string,
 ): { label: string; count?: string } {
   if (entry.step === 'reading_documents' && entry.total) {
@@ -183,11 +184,35 @@ export function describeStep(
   if (entry.step === 'reading_attachments' && entry.total) {
     return { label: t('progress.readingAttachmentsCount', { count: entry.total }) };
   }
+  if (entry.step === 'deep_reading') return describeDeepRead(entry, t);
   const label = t(STEP_KEYS[entry.step] ?? 'progress.analyzing');
   if (COUNTED_STEPS.has(entry.step) && entry.total) {
     return { label, count: `${Math.min(entry.current ?? 0, entry.total)}/${entry.total}` };
   }
   return { label };
+}
+
+function describeDeepRead(
+  entry: Pick<TurnProgressEntry, 'current' | 'total' | 'action' | 'pages'>,
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string,
+): { label: string; count?: string } {
+  const [first, last] = entry.pages ?? [];
+  const span = first === undefined ? '' : last !== undefined && last !== first ? `${first}–${last}` : `${first}`;
+  switch (entry.action) {
+    case 'outline':
+      return { label: t('progress.deepReadOutline') };
+    case 'zoom':
+      return { label: t('progress.deepReadZoom', { page: span || '?' }) };
+    case 'text':
+      return { label: t('progress.deepReadText', { pages: span || '?' }) };
+    case 'notes':
+      return { label: t('progress.deepReadNotes') };
+    default:
+      return {
+        label: t('progress.deepReadView'),
+        ...(entry.total ? { count: `${Math.min(entry.current ?? 0, entry.total)}/${entry.total}` } : {}),
+      };
+  }
 }
 
 const TurnProgressComponent = ({ steps, hasAttachments = false }: TurnProgressProps) => {
@@ -241,7 +266,7 @@ const TurnProgressComponent = ({ steps, hasAttachments = false }: TurnProgressPr
           {completed.map((entry, index) => {
             const done = describeStep(entry, t);
             return (
-              <li key={`${entry.step}-${index}`} className={cx(styles.step, styles.stepDone)}>
+              <li key={`${entry.step}-${entry.action ?? ''}-${index}`} className={cx(styles.step, styles.stepDone)}>
                 <span className={styles.stepIcon}><Check size={12} aria-hidden="true" /></span>
                 {done.label}{done.count ? ` ${done.count}` : ''}
               </li>

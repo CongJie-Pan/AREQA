@@ -515,6 +515,11 @@ export type TranslationKey =
   | 'progress.visualUnderstanding'
   | 'progress.readingDocuments'
   | 'progress.readingDocumentsCount'
+  | 'progress.deepReadOutline'
+  | 'progress.deepReadView'
+  | 'progress.deepReadZoom'
+  | 'progress.deepReadText'
+  | 'progress.deepReadNotes'
   | 'progress.composing'
   | 'progress.elapsed'
   | 'progress.showSteps'
@@ -1033,6 +1038,11 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     'progress.visualUnderstanding': '正在分析圖表內容',
     'progress.readingDocuments': '正在閱讀附件並撰寫回答',
     'progress.readingDocumentsCount': '正在閱讀 {count} 份附件並撰寫回答',
+    'progress.deepReadOutline': '正在檢視 PDF 結構',
+    'progress.deepReadView': '逐頁看圖閱讀 PDF',
+    'progress.deepReadZoom': '放大查看第 {page} 頁',
+    'progress.deepReadText': '讀取第 {pages} 頁文字',
+    'progress.deepReadNotes': '整理圖文閱讀筆記',
     'progress.composing': '正在撰寫回答',
     'progress.elapsed': '{seconds} 秒',
     'progress.showSteps': '顯示處理步驟',
@@ -1525,6 +1535,11 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     'progress.visualUnderstanding': '正在分析图表内容',
     'progress.readingDocuments': '正在阅读附件并撰写回答',
     'progress.readingDocumentsCount': '正在阅读 {count} 份附件并撰写回答',
+    'progress.deepReadOutline': '正在检视 PDF 结构',
+    'progress.deepReadView': '逐页看图阅读 PDF',
+    'progress.deepReadZoom': '放大查看第 {page} 页',
+    'progress.deepReadText': '读取第 {pages} 页文字',
+    'progress.deepReadNotes': '整理图文阅读笔记',
     'progress.composing': '正在撰写回答',
     'progress.elapsed': '{seconds} 秒',
     'progress.showSteps': '显示处理步骤',
@@ -2017,6 +2032,11 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     'progress.visualUnderstanding': 'Analyzing figures',
     'progress.readingDocuments': 'Reading the attachments and writing',
     'progress.readingDocumentsCount': 'Reading {count} attachments and writing',
+    'progress.deepReadOutline': 'Checking the PDF structure',
+    'progress.deepReadView': 'Reading PDF pages as images',
+    'progress.deepReadZoom': 'Zooming into page {page}',
+    'progress.deepReadText': 'Reading the text of pages {pages}',
+    'progress.deepReadNotes': 'Writing visual reading notes',
     'progress.composing': 'Writing the answer',
     'progress.elapsed': '{seconds}s',
     'progress.showSteps': 'Show steps',

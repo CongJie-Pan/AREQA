@@ -163,13 +163,21 @@ export type TurnProgressStep =
   | 'visual_planning'
   | 'visual_understanding'
   | 'reading_documents'
+  | 'deep_reading'
   | 'composing';
+
+/** PDF圖文精讀 sub-steps, shown one row each like an agent's activity log. */
+export type DeepReadAction = 'outline' | 'view' | 'zoom' | 'text' | 'notes';
 
 /** One `event: progress` payload. Counts are present only for countable steps. */
 export interface TurnProgressUpdate {
   step: TurnProgressStep;
   current?: number;
   total?: number;
+  /** `deep_reading` only: which sub-step this frame reports. */
+  action?: DeepReadAction;
+  /** `deep_reading` only: page span `[first]` or `[first, last]`. */
+  pages?: number[];
 }
 
 /**
@@ -218,4 +226,6 @@ export interface ChatStreamOptions {
   /** Optional subject tutor prompt overlay. */
   tutorProfile?: TutorProfile;
   speakingPractice?: boolean;
+  /** PDF圖文精讀: ask the backend to read attached PDFs as page images first. */
+  deepRead?: boolean;
 }

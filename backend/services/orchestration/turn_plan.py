@@ -8,6 +8,7 @@ and durable side effects.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -15,6 +16,8 @@ from typing import Any
 from services.memory.gate import classify_user_message
 from policies.memory_policy import MemoryDecision, MemoryPolicy, MemoryScope
 from policies.search_policy import SearchDecision
+
+logger = logging.getLogger(__name__)
 
 
 class TurnRoute(str, Enum):
@@ -27,6 +30,8 @@ class TurnRoute(str, Enum):
     SENSITIVE_NO_RECALL = "SENSITIVE_NO_RECALL"
     WEB_REQUIRED = "WEB_REQUIRED"
     ATTACHMENT_GROUNDED = "ATTACHMENT_GROUNDED"
+    # PDF圖文精讀: an attachment-grounded turn whose PDF is read as page images first.
+    ATTACHMENT_DEEP_READ = "ATTACHMENT_DEEP_READ"
     RAG_EXPLICIT = "RAG_EXPLICIT"
 
 
@@ -84,6 +89,8 @@ class TurnPlanService:
         has_attachments: bool,
         search_decision: SearchDecision,
         settings: Any,
+        deep_read: bool = False,
+        has_pdf: bool = False,
     ) -> TurnPlan:
         """Return foreground permissions without calling a model.
 
@@ -94,6 +101,8 @@ class TurnPlanService:
             search_decision: Deterministic or bounded-agent search decision
                 already authorized by the search mode.
             settings: Runtime settings containing foreground budget flags.
+            deep_read: The learner's PDF圖文精讀 toggle.
+            has_pdf: Whether a PDF is attached (fresh or re-sent original).
 
         Returns:
             A run-local immutable foreground plan.
@@ -110,6 +119,20 @@ class TurnPlanService:
                 settings,
                 reason_code="LOW_INFORMATION_MESSAGE",
                 policy_classifier=False,
+                long_term_memory=False,
+                web_query_rewrite=False,
+            )
+
+        deep_read_reason = self._deep_read_reason(user_message, deep_read=deep_read, has_pdf=has_pdf,
+                                                  has_attachments=has_attachments, settings=settings)
+        if deep_read_reason:
+            return self._build(
+                TurnRoute.ATTACHMENT_DEEP_READ,
+                BehaviorAnalysisLevel.LIGHTWEIGHT_MODEL,
+                memory_decision,
+                settings,
+                reason_code=deep_read_reason,
+                policy_classifier=True,
                 long_term_memory=False,
                 web_query_rewrite=False,
             )
@@ -193,6 +216,23 @@ class TurnPlanService:
             long_term_memory=long_term_memory,
             web_query_rewrite=False,
         )
+
+    @staticmethod
+    def _deep_read_reason(user_message: str, *, deep_read: bool, has_pdf: bool, has_attachments: bool,
+                          settings: Any) -> str:
+        """Return the PDF圖文精讀 reason code, or "" when the turn stays on the normal path."""
+        from services.orchestration.deep_read import wants_visual_read
+
+        asked_in_text = wants_visual_read(user_message)
+        if not (deep_read or asked_in_text):
+            return ""
+        if not getattr(settings, "enable_document_deep_read", False):
+            logger.info("turn_plan.deep_read_ignored reason=flag_off")
+            return ""
+        if not (has_attachments and has_pdf):
+            logger.info("turn_plan.deep_read_ignored reason=no_pdf")
+            return ""
+        return "DEEP_READ_TOGGLE" if deep_read else "DEEP_READ_TEXT"
 
     @staticmethod
     def _build(

@@ -51,6 +51,7 @@ const initialState = {
   searchMode: 'never' as const,
   forceThink: true,
   tutorProfile: 'general' as const,
+  pdfVisualRead: false,
   ragStatus: 'idle' as 'idle' | 'routing' | 'retrieving' | 'searching_dense' | 'searching_sparse' | 'reranking' | 'sources_ready' | 'generating' | 'done',
   ragMessage: '',
   ragSources: [] as CitationSource[],
@@ -470,6 +471,7 @@ export const useChatStore = create<ChatStore>((set) => ({
   setTutorProfile: (profile) => set({
     tutorProfile: profile === 'english' ? 'english' : 'general',
   }),
+  setPdfVisualRead: (enabled) => set({ pdfVisualRead: enabled === true }),
 
   // RAG Visualization
   setRagStatus: (status, message) => set((state) => {
@@ -497,11 +499,17 @@ export const useChatStore = create<ChatStore>((set) => ({
   setRagSources: (sources) => set({ ragSources: sources }),
   pushTurnProgress: (update) => set((state) => {
     const last = state.turnProgress[state.turnProgress.length - 1];
-    if (last?.step === update.step) {
+    // PDF圖文精讀 shows each zoom or text read as its own row; page-view batches
+    // and plain steps update one row in place.
+    const samePages = (last?.pages ?? []).join(',') === (update.pages ?? []).join(',');
+    const mergeable = last?.step === update.step && last?.action === update.action
+      && (update.action === undefined || update.action === 'view' || samePages);
+    if (last && mergeable) {
       return {
         turnProgress: [
           ...state.turnProgress.slice(0, -1),
-          { ...last, current: update.current, total: update.total },
+          { ...last, current: update.current, total: update.total,
+            ...(update.pages ? { pages: update.pages } : {}) },
         ],
       };
     }

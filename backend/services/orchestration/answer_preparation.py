@@ -20,12 +20,14 @@ async def prepare_answer(service, *, user_id, conversation_id, messages, use_rag
                          turn_plan, turn_plan_enabled, response_policy, interface_language,
                          tutor_profile, response_mode, has_attachments, attachments,
                          attachment_visual_sources, pdf_attachment_count, max_tokens, isolated_context=False,
-                         project_prompt="", progress=None):
+                         project_prompt="", progress=None, deep_read=False):
     """Assemble grounded prompts, verified visual inventory and generation limits.
 
     Args:
         progress: Optional ``(step, current, total)`` callback for learner-facing
             progress; it receives stable step codes and counts only.
+        deep_read: The turn plan chose PDF圖文精讀; the PDF is read as page
+            images first and the notes join the prompt as reference data.
 
     Returns:
         Prepared messages, token budget, slot limit and verified image inventory.
@@ -59,6 +61,12 @@ async def prepare_answer(service, *, user_id, conversation_id, messages, use_rag
     final_messages = service._attach_to_latest_user_message(final_messages, attachments or [])
     if has_attachments:
         final_messages = service._add_attachment_grounding_instruction(final_messages)
+        if deep_read:
+            final_messages = await _apply_deep_read(
+                service, final_messages, conversation_id=conversation_id, last_user_msg=last_user_msg,
+                attachment_visual_sources=attachment_visual_sources, attachments=attachments,
+                progress=progress, trace=trace,
+            )
     else:
         final_messages, missing_visual_guard_applied = service._add_missing_visual_attachment_instruction(
             final_messages,
@@ -210,3 +218,29 @@ async def prepare_answer(service, *, user_id, conversation_id, messages, use_rag
 
 
     return final_messages, effective_max_tokens, max_image_slots, preverified_image_blocks
+
+
+async def _apply_deep_read(service, final_messages, *, conversation_id, last_user_msg,
+                           attachment_visual_sources, attachments, progress, trace):
+    """Run PDF圖文精讀 and append its notes; leave messages unchanged on any failure."""
+    from services.orchestration.deep_read import build_deep_read_instruction, run_deep_read, select_deep_read_source
+
+    source, pdf_count = select_deep_read_source(attachment_visual_sources, attachments)
+    if source is None:
+        logger.info("deep_read.fallback conversation_id=%s reason=no_pdf_bytes", conversation_id)
+        return final_messages
+    trace.mark("deep_read_started")
+    outcome = await run_deep_read(
+        service.client, conversation_id=conversation_id, last_user_msg=last_user_msg,
+        source=source, settings=settings, progress=progress,
+    )
+    trace.mark("deep_read_finished")
+    if outcome is None:
+        return final_messages
+    instruction = build_deep_read_instruction(outcome, pdf_count=pdf_count)
+    for message in final_messages:
+        if message.get("role") == "system" and isinstance(message.get("content"), str):
+            message["content"] = f'{message["content"]}\n\n{instruction}'
+            return final_messages
+    final_messages.insert(0, {"role": "system", "content": instruction})
+    return final_messages

@@ -87,3 +87,30 @@ async def test_live_visual_read_of_deck_finds_figure_only_value(live_client):
     assert len(outcome.steps) <= 4
     print(f"\nlive deck: stop={outcome.stop_reason} steps={[s.action for s in outcome.steps]} "
           f"elapsed_ms={outcome.elapsed_ms} tokens={outcome.prompt_tokens}/{outcome.completion_tokens}")
+
+
+@pytest.mark.asyncio
+async def test_live_deep_read_stage_builds_cited_instruction(live_client):
+    """Phase 4 smoke: the orchestration stage reads the deck and cites the figure-only value."""
+    if not DECK.exists():
+        pytest.skip("temp/test_pdf.pdf not present")
+    from types import SimpleNamespace
+
+    from services.orchestration.deep_read import DeepReadSource, build_deep_read_instruction, run_deep_read
+
+    frames = []
+    settings = SimpleNamespace(document_deep_read_model=LIVE_MODEL, document_deep_read_budget_seconds=120.0,
+                               document_deep_read_max_steps=4, document_deep_read_max_images=6,
+                               document_deep_read_max_pages=80)
+    outcome = await run_deep_read(
+        live_client, conversation_id="live-test", settings=settings,
+        last_user_msg="請用圖片讀這份簡報。第 29 頁 Control 組的網路圖中 IB 到 ER 是多少？",
+        source=DeepReadSource("deck.pdf", DECK.read_bytes()),
+        progress=lambda step, current, total, **detail: frames.append(detail.get("action")),
+    )
+
+    assert outcome is not None
+    instruction = build_deep_read_instruction(outcome, pdf_count=1)
+    assert "6.2" in instruction and "以圖片看過: 1-41" in instruction
+    assert frames[0] == "outline" and "view" in frames
+    print(f"\nlive stage: frames={frames} elapsed_ms={outcome.elapsed_ms}")

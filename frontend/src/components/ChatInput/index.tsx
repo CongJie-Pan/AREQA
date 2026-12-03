@@ -12,6 +12,7 @@ import {
   BookOpen,
   Check,
   CornerDownRight,
+  FileSearch,
   ImagePlus,
   Globe2,
   Mic,
@@ -384,6 +385,10 @@ const ADD_MENU_LABELS = {
     createImageDescription: '把想法畫成圖',
     englishTutor: 'English Tutor',
     englishTutorDescription: '英文口說、閱讀、寫作與文學分析',
+    pdfVisualRead: 'PDF圖文精讀',
+    pdfVisualReadDescription: '把 PDF 每頁當圖片讀，圖表數值也看得到',
+    pdfVisualReadHint: 'PDF圖文精讀：附上 PDF 後，會先逐頁看圖再回答（約需 30–60 秒）',
+    cancelPdfVisualRead: '取消 PDF圖文精讀',
   },
   'zh-CN': {
     open: '新增',
@@ -393,6 +398,10 @@ const ADD_MENU_LABELS = {
     createImageDescription: '把想法画成图',
     englishTutor: 'English Tutor',
     englishTutorDescription: '英文口语、阅读、写作与文学分析',
+    pdfVisualRead: 'PDF图文精读',
+    pdfVisualReadDescription: '把 PDF 每页当图片读，图表数值也看得到',
+    pdfVisualReadHint: 'PDF图文精读：附上 PDF 后，会先逐页看图再回答（约需 30–60 秒）',
+    cancelPdfVisualRead: '取消 PDF图文精读',
   },
   en: {
     open: 'Add',
@@ -402,6 +411,10 @@ const ADD_MENU_LABELS = {
     createImageDescription: 'Visualize anything',
     englishTutor: 'English Tutor',
     englishTutorDescription: 'Speaking, reading, writing, and literary analysis',
+    pdfVisualRead: 'PDF visual read',
+    pdfVisualReadDescription: 'Read each PDF page as an image, figures included',
+    pdfVisualReadHint: 'PDF visual read: with a PDF attached, every page is read as an image before the answer (about 30–60 s)',
+    cancelPdfVisualRead: 'Cancel PDF visual read',
   },
 } as const;
 
@@ -462,9 +475,22 @@ export function ChatInput({
   const toggleWebSearch = useChatStore((state) => state.toggleWebSearch);
   const tutorProfile = useChatStore((state) => state.tutorProfile);
   const setTutorProfile = useChatStore((state) => state.setTutorProfile);
+  const pdfVisualRead = useChatStore((state) => state.pdfVisualRead);
+  const setPdfVisualRead = useChatStore((state) => state.setPdfVisualRead);
+  const activeConversationId = useConversationStore((state) => state.activeConversationId);
   // Topic Finder ignores these modes without clearing the learner's Chat-side choices.
   const createImageActive = createImage && !topicFinder;
   const englishActive = tutorProfile === 'english' && !topicFinder;
+  const pdfVisualReadActive = pdfVisualRead && !topicFinder && !createImageActive;
+
+  // PDF圖文精讀 belongs to one conversation. A draft getting its first id keeps the
+  // toggle; switching to another conversation or starting a new chat clears it.
+  const previousConversationIdRef = useRef(activeConversationId);
+  useEffect(() => {
+    const previous = previousConversationIdRef.current;
+    previousConversationIdRef.current = activeConversationId;
+    if (previous && previous !== activeConversationId) setPdfVisualRead(false);
+  }, [activeConversationId, setPdfVisualRead]);
 
   const isOverLimit = value.length > maxLength;
   const shouldUseExpandedShape = attachmentPreviews.length > 0
@@ -720,11 +746,12 @@ export function ChatInput({
       }
       // Like slash commands: Backspace in an empty composer removes the last mode.
       if (e.key === 'Backspace' && e.currentTarget.value === '' && e.currentTarget.selectionStart === 0) {
-        if (englishActive) setTutorProfile('general');
+        if (pdfVisualReadActive) setPdfVisualRead(false);
+        else if (englishActive) setTutorProfile('general');
         else if (createImageActive) setCreateImage(false);
       }
     },
-    [createImageActive, englishActive, handleSend, setTutorProfile]
+    [createImageActive, englishActive, handleSend, pdfVisualReadActive, setPdfVisualRead, setTutorProfile]
   );
 
   const handleChange = useCallback(
@@ -784,6 +811,7 @@ export function ChatInput({
     ...(topicFinder ? [] : [
       { key: 'create-image', icon: <ImagePlus size={16} />, label: addMenuRow(addMenuLabels.createImage, addMenuLabels.createImageDescription) },
       { key: 'english', icon: <BookOpen size={16} />, label: addMenuRow(addMenuLabels.englishTutor, addMenuLabels.englishTutorDescription) },
+      { key: 'pdf-visual-read', icon: <FileSearch size={16} />, label: addMenuRow(addMenuLabels.pdfVisualRead, addMenuLabels.pdfVisualReadDescription) },
     ]),
   ];
 
@@ -791,7 +819,15 @@ export function ChatInput({
     if (disabled || dictationState !== 'idle') return;
     if (topicFinder && key !== 'upload') return;
     if (key === 'create-image') {
+      // Create Image and PDF圖文精讀 are exclusive: one turn either draws or reads.
+      if (!createImage) setPdfVisualRead(false);
       setCreateImage((current) => !current);
+      textareaRef.current?.focus();
+      return;
+    }
+    if (key === 'pdf-visual-read') {
+      if (!pdfVisualReadActive) setCreateImage(false);
+      setPdfVisualRead(!pdfVisualReadActive);
       textareaRef.current?.focus();
       return;
     }
@@ -949,6 +985,7 @@ export function ChatInput({
             selectedKeys: [
               ...(englishActive ? ['english'] : []),
               ...(createImageActive ? ['create-image'] : []),
+              ...(pdfVisualReadActive ? ['pdf-visual-read'] : []),
             ],
           }}
           trigger={['click']}
@@ -1015,6 +1052,17 @@ export function ChatInput({
                 </span>
               </Tooltip>
             )}
+            {pdfVisualReadActive && (
+              <Tooltip title={addMenuLabels.pdfVisualReadHint}>
+                <span className={cx('areqa-chat-input-mode-token', styles.modeToken)} data-testid="pdf-visual-read-token">
+                  <FileSearch size={16} aria-hidden="true" />
+                  <span className={styles.modeTokenLabel}>{addMenuLabels.pdfVisualRead}</span>
+                  <button type="button" onClick={() => setPdfVisualRead(false)} aria-label={addMenuLabels.cancelPdfVisualRead}>
+                    <X size={12} />
+                  </button>
+                </span>
+              </Tooltip>
+            )}
             {englishActive && (
               <Tooltip title={addMenuLabels.englishTutor}>
                 <span className={cx('areqa-chat-input-mode-token', styles.modeToken)}>
@@ -1038,7 +1086,7 @@ export function ChatInput({
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               // A mode token already fills the start of the row; a placeholder after it reads as clutter.
-              placeholder={createImageActive || englishActive ? '' : placeholder ?? t('askPlaceholder')}
+              placeholder={createImageActive || englishActive || pdfVisualReadActive ? '' : placeholder ?? t('askPlaceholder')}
               disabled={disabled}
               rows={1}
               maxLength={maxLength + 100}

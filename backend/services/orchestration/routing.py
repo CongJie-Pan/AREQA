@@ -13,7 +13,8 @@ from policies import SearchDecision, SearchReason
 logger = logging.getLogger("backend.services.orchestration_service")
 
 async def plan_search(service, *, last_user_msg, run_context, trace, effective_search_mode,
-                      has_attachments, auto_routing_enabled, use_rag, attachments):
+                      has_attachments, auto_routing_enabled, use_rag, attachments,
+                      deep_read=False, has_pdf=False):
     """Choose search and turn policy without emitting transport events.
 
     Returns:
@@ -71,6 +72,8 @@ async def plan_search(service, *, last_user_msg, run_context, trace, effective_s
         has_attachments=has_attachments,
         search_decision=search_decision,
         settings=settings,
+        deep_read=deep_read,
+        has_pdf=has_pdf,
     )
     turn_plan_enabled = bool(settings.enable_turn_plan_runtime)
     trace.mark(f"turn_plan_{turn_plan.route.value.lower()}")

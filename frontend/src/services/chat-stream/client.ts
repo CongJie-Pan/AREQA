@@ -15,7 +15,7 @@ import { ThinkTagParser } from './parser';
 import { useConversationStore } from '@/store/conversation';
 import { resolveConversationKind } from '@/utils/conversationKind';
 import { useChatStore } from '@/store/chat/store';
-import type { ChatMessage, ChatStreamOptions, StreamCallbacks } from './types';
+import type { ChatMessage, ChatStreamOptions, StreamCallbacks, TurnProgressUpdate } from './types';
 import type { SearchMode } from '@/store/chat/types';
 import { authenticatedFetch } from '@/services/authenticatedFetch';
 import { logger } from '@/utils/logger';
@@ -69,6 +69,24 @@ function readInterfaceLanguage(): 'zh-TW' | 'zh-CN' | 'en' {
  * abortController.abort();
  * ```
  */
+
+const DEEP_READ_ACTIONS = new Set(['outline', 'view', 'zoom', 'text', 'notes']);
+
+/** Keep only well-formed progress fields; PDF圖文精讀 pages are at most two positive integers. */
+function sanitizeProgress(chunk: Record<string, unknown>): TurnProgressUpdate {
+  const update: TurnProgressUpdate = { step: chunk.step as TurnProgressUpdate['step'] };
+  if (typeof chunk.current === 'number') update.current = chunk.current;
+  if (typeof chunk.total === 'number') update.total = chunk.total;
+  if (typeof chunk.action === 'string' && DEEP_READ_ACTIONS.has(chunk.action)) {
+    update.action = chunk.action as TurnProgressUpdate['action'];
+  }
+  if (Array.isArray(chunk.pages)) {
+    const pages = chunk.pages.filter((page): page is number => Number.isInteger(page) && page > 0).slice(0, 2);
+    if (pages.length) update.pages = pages;
+  }
+  return update;
+}
+
 export async function createChatStream(
   messages: ChatMessage[],
   callbacks: StreamCallbacks,
@@ -139,6 +157,8 @@ export async function createChatStream(
       ...(projectId ? { project_id: projectId } : {}),
       response_mode: options.responseMode ?? 'text',
       speaking_practice: options.speakingPractice ?? false,
+      // The backend ignores this unless a PDF is attached and the feature is enabled.
+      ...(options.deepRead === true && conversationKind !== 'research_coach' ? { deep_read: true } : {}),
     };
     const uiState = useChatStore.getState();
     logSearchDiagnostic('stream_request', {
@@ -279,7 +299,7 @@ export async function createChatStream(
           }
 
           if (eventType === 'progress') {
-            if (typeof chunk?.step === 'string') callbacks.onProgress?.(chunk);
+            if (typeof chunk?.step === 'string') callbacks.onProgress?.(sanitizeProgress(chunk));
             continue;
           }
 

@@ -254,6 +254,7 @@ class OrchestrationPromptingMixin:
         route_name = OrchestrationPromptingMixin._turn_plan_route_name(turn_plan)
         grounded_routes = {
             "ATTACHMENT_GROUNDED",
+            "ATTACHMENT_DEEP_READ",
             "RAG_EXPLICIT",
             "WEB_REQUIRED",
         }

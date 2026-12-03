@@ -96,6 +96,8 @@ export interface SendMessageOptions {
   tutorProfile?: TutorProfile;
   /** Include the saved transcript only for an active speaking drill. */
   speakingPractice?: boolean;
+  /** Per-turn PDF圖文精讀 override; defaults to the composer toggle. */
+  deepRead?: boolean;
 }
 
 export interface SendMessageResult {
@@ -602,6 +604,8 @@ export async function sendMessage(
   const effectiveSearchMode = options.searchMode ?? chatStore.searchMode;
   const effectiveForceThink = isVoiceResponse ? false : (options.forceThink ?? chatStore.forceThink);
   const effectiveTutorProfile = options.tutorProfile ?? chatStore.tutorProfile;
+  // Voice turns and Topic Finder never run PDF圖文精讀.
+  const effectiveDeepRead = !isVoiceResponse && !isTopicFinderTurn && (options.deepRead ?? chatStore.pdfVisualRead);
 
   // Capture conversation ID for async callback (prevents closure issues)
   const conversationIdForSave = activeConversationId;
@@ -784,7 +788,7 @@ export async function sendMessage(
         effectiveSearchMode,
         activeConversationId,
         attachments,
-        { responseMode, tutorProfile: effectiveTutorProfile, speakingPractice: options.speakingPractice },
+        { responseMode, tutorProfile: effectiveTutorProfile, speakingPractice: options.speakingPractice, ...(effectiveDeepRead ? { deepRead: true } : {}) },
       );
     } else {
       await createChatStream(
@@ -796,7 +800,7 @@ export async function sendMessage(
         effectiveSearchMode,
         activeConversationId,
         [],
-        { responseMode, tutorProfile: effectiveTutorProfile, speakingPractice: options.speakingPractice },
+        { responseMode, tutorProfile: effectiveTutorProfile, speakingPractice: options.speakingPractice, ...(effectiveDeepRead ? { deepRead: true } : {}) },
       );
     }
 
@@ -1544,7 +1548,7 @@ export async function regenerateMessage(messageId: string): Promise<void> {
       chatStore.searchMode,
       activeConversationId,
       retryFiles,
-      { tutorProfile: latestState.tutorProfile },
+      { tutorProfile: latestState.tutorProfile, ...(latestState.pdfVisualRead ? { deepRead: true } : {}) },
     );
   } catch (error) {
     currentAbortController = null;
@@ -1839,7 +1843,7 @@ export async function editUserMessage(
       chatStore.searchMode,
       activeConversationId,
       [],
-      { tutorProfile: latestState.tutorProfile },
+      { tutorProfile: latestState.tutorProfile, ...(latestState.pdfVisualRead ? { deepRead: true } : {}) },
     );
   } catch (error) {
     currentAbortController = null;
