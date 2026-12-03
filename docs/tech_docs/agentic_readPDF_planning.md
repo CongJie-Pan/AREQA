@@ -97,19 +97,19 @@ The design assumes that a model called through OpenRouter Chat Completions can r
 
 #### Solution
 
-A standalone probe script runs a 3-step loop with one `view_page` tool on `temp/test_pdf.pdf`. It records, per model and per pattern, whether the model correctly answers a figure-only question about page 29.
+A standalone probe script runs a 3-step loop with one `view_page` tool on `temp/test_pdf.pdf`. It records, per model and per pattern, whether the model correctly answers a figure-only question about page 29. The question asks for IB → ER = 6.2: that value is absent from the page's text layer, so a correct answer proves the model read the image.
 
 #### Implementation
 
 > Context: The script needs a Google-style module docstring that explains the two image-return patterns and why they exist. Inline comments are needed only where provider quirks force a branch. Output is a safe summary (model, pattern, pass/fail, latency, tokens). Never print prompts, page text, or model output to shared logs. Read API keys through `python-dotenv`, never by sourcing `.env`.
 
-- Add `scripts/probe_tool_image_results.py` [new], which renders pages with PyMuPDF and calls OpenRouter through `httpx`.
+- Add `backend/scripts/probe_tool_image_results.py` [new], next to the existing OpenRouter benchmark scripts. It renders pages with PyMuPDF and calls OpenRouter through the OpenAI-compatible client.
 - Write the findings to `docs/tech_docs/agentic_readPDF_probe_results.md` [new].
 
 #### Expected File Tree After Phase 1
 
 ```text
-scripts/
+backend/scripts/
 └── probe_tool_image_results.py                     [new]
 docs/tech_docs/
 └── agentic_readPDF_probe_results.md                [new]
@@ -119,7 +119,7 @@ tests/backend/
 
 #### Work List
 
-1. [ ] Create `scripts/probe_tool_image_results.py`.
+1. [ ] Create `backend/scripts/probe_tool_image_results.py`.
    - [ ] Add proposed `render_page_png(pdf_path, page, dpi)` and `run_probe(model, pattern)`.
    - [ ] Support both patterns: `tool_image` (image inside the tool message) and `user_followup_image`.
 2. [ ] Create `docs/tech_docs/agentic_readPDF_probe_results.md` with a model × pattern result table and the selected default model.
@@ -130,7 +130,7 @@ tests/backend/
 #### Test Plan
 
 - **Unit:** `tests/backend/test_probe_tool_image_results.py` builds a 2-page PDF fixture with PyMuPDF. It asserts the PNG signature and size bounds, and the exact message layout for both patterns. It makes no network calls.
-- **Integration (live, opt-in):** run the probe against each candidate model: `python -I scripts/probe_tool_image_results.py --pdf temp/test_pdf.pdf --models <list>`. Each model × pattern cell records pass/fail, latency, and tokens.
+- **Integration (live, opt-in):** run the probe against each candidate model from `backend/`: `python -m scripts.probe_tool_image_results --pdf ../temp/test_pdf.pdf --models <list>`. Each model × pattern cell records pass/fail, latency, and tokens.
 - **Regression:** no production code changes. Run `npm run test:backend` once to confirm the new test file does not disturb collection or imports.
 - **Smoke:** one model, one pattern, one question (Act 01). It should finish in under a minute and print only the safe summary line.
 
@@ -142,15 +142,15 @@ A results table shows at least one main model that passes the page-29 question w
 
 ##### Act 01: Figure-Only Question
 
-Ask "On slide 29, what is the edge weight from IB to SA?" with only `view_page` available.
+Ask "On slide 29, what is the transition value from IB to ER?" with only `view_page` available.
 
-Pass condition: the model calls `view_page(29)` and answers 14.0.
+Pass condition: the model calls `view_page(29)` and answers 6.2.
 
 ##### Act 02: Pattern Fallback
 
 Run the same question with `tool_image` disabled.
 
-Pass condition: the `user_followup_image` pattern still produces 14.0.
+Pass condition: the `user_followup_image` pattern still produces 6.2.
 
 #### Gate to Enter the Next Phase
 

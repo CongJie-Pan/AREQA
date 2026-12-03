@@ -1,0 +1,29 @@
+# PDF圖文精讀 — Tool-Result Image Probe Results
+
+Companion to `agentic_readPDF_planning.md`. This document records Phase 1 evidence (and, later, Phase 6 evaluation results).
+
+## Phase 1: Can models read page images returned during a tool loop?
+
+- **Script:** `backend/scripts/probe_tool_image_results.py`. Run it from `backend/` with `python -m scripts.probe_tool_image_results --pdf ../temp/test_pdf.pdf --models ...`.
+- **Question (figure-only):** the transition value on the IB → ER arrow in the slide-29 Control network. The expected answer is `6.2`.
+  - The page text layer contains the numbers 14.0, 5.2, and 2.4, but not 6.2. It also does not say which number belongs to which edge.
+  - A correct `6.2` therefore proves the model read the image.
+- **Loop:** at most 3 steps, with only a `view_page(page)` tool. Pages are rendered at 110 dpi.
+- **Run date:** 2026-12-03.
+
+| Model | Pattern | Pass | Pages viewed | Latency | Prompt tokens | Completion tokens |
+|---|---|---|---|---|---|---|
+| google/gemini-3.8-flash | tool_image | ✅ | 29 | 9.0 s | 1,338 | 523 |
+| google/gemini-3.8-flash | user_followup_image | ✅ | 29 | 11.3 s | 1,353 | 510 |
+| anthropic/claude-haiku-5.5 | tool_image | ✅ | 29 | 3.3 s | 4,611 | 231 |
+| anthropic/claude-haiku-5.5 | user_followup_image | ✅ | 29 | 2.9 s | 4,613 | 278 |
+| openai/gpt-6.2-astra | tool_image | ✅ | 29 | 5.2 s | 3,522 | 25 |
+| openai/gpt-6.2-astra | user_followup_image | ✅ | 29 | 4.8 s | 3,539 | 25 |
+
+## Decision
+
+- **Both patterns work** for all three models. The harness uses `tool_image` by default (fewer messages) and keeps `user_followup_image` as a configurable fallback.
+- **Default model: `google/gemini-3.8-flash`.** It is already the main model (`model_main_instruct`) and uses the fewest image prompt tokens (about 1.3k per page vs. 3.5–4.6k).
+  - Its latency is the highest, because its completion tokens include reasoning. The harness should cap reasoning per step.
+  - `anthropic/claude-haiku-5.5` is the fastest alternative, if latency matters more than token cost.
+- **The Phase 1 gate passes**, so the design proceeds unchanged.
