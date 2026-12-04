@@ -65,6 +65,20 @@ describe('TurnProgress', () => {
     expect(steps).toHaveTextContent('整理圖文閱讀筆記');
   });
 
+  // Regression: regenerating a deep-read answer hit the notes cache, ran no
+  // "view" step, and the summary read "Read 0 pages as images".
+  it('counts pages carried over from an earlier turn when a regenerate reuses cached notes', () => {
+    render(
+      <UserPreferencesProvider>
+        <ActivitySummary activity={[
+          { action: 'outline', current: 41, total: 41, durationMs: 300 },
+          { action: 'notes', current: 41, total: 41, durationMs: 18700 },
+        ]} />
+      </UserPreferencesProvider>,
+    );
+    expect(screen.getByTestId('activity-summary-label')).toHaveTextContent('已逐頁看過 41 頁 · 19 秒');
+  });
+
   it('describes planning as a response approach, not a teaching one', () => {
     renderProgress([{ step: 'planning', startedAt: Date.now() }]);
     const label = screen.getByTestId('turn-progress-label');
