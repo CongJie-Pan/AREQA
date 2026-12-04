@@ -139,3 +139,21 @@ async def test_logs_carry_counts_not_page_text(tools, caplog):
     messages = [r.getMessage() for r in caplog.records]
     assert any("agent_harness.document_tool_completed" in m and "tool=read_text pages=3" in m for m in messages)
     assert all(text not in m for m in messages for text in PAGE_TEXT)
+
+
+
+def test_every_render_empties_mupdf_image_store(pdf_bytes, monkeypatch):
+    """Decoded slide images must not pile up in MuPDF's global store.
+
+    On an image-heavy 14-page deck the store grew about 25 MB per page and the
+    512 MB instance restarted mid-survey. PyMuPDF does not report the store size,
+    so the test checks the store is emptied after each render.
+    """
+    pymupdf = pytest.importorskip("pymupdf")
+    calls = []
+    monkeypatch.setattr(pymupdf.TOOLS, "store_shrink", lambda percent: calls.append(percent))
+    session = DocumentSession(pdf_bytes, "slides.pdf")
+    session.render(1, dpi=100)
+    session.render(2, dpi=220, clip=(0.1, 0.1, 0.5, 0.5))
+    session.close()
+    assert calls == [100, 100]

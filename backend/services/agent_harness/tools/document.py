@@ -103,6 +103,10 @@ class DocumentSession:
             clip_rect = pymupdf.Rect(rect.x0 + x0 * rect.width, rect.y0 + y0 * rect.height,
                                      rect.x0 + x1 * rect.width, rect.y0 + y1 * rect.height)
         png = pdf_page.get_pixmap(dpi=dpi, clip=clip_rect).tobytes("png")
+        # MuPDF keeps decoded page images in a global store (up to 256 MB) after a
+        # render. On image-heavy slide decks that grew about 25 MB per page and
+        # pushed a 512 MB instance into an OOM restart mid-survey, so empty it.
+        pymupdf.TOOLS.store_shrink(100)
         if clip is None or max(PdfVisualRenderingMixin._png_dimensions(png)) > MAX_ZOOM_EDGE:
             png = PdfVisualRenderingMixin._downscale_png(png)
         if not PdfVisualRenderingMixin._is_valid_png(png):

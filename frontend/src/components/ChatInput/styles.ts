@@ -271,17 +271,6 @@ export const useStyles = createStyles(({ css, token }) => ({
     }
   `,
 
-  // PDF圖文精讀 wait hint beside the chip name; hidden wherever the name is.
-  modeTokenHint: css`
-    white-space: nowrap;
-    font-size: 12px;
-    color: color-mix(in srgb, currentColor 60%, transparent);
-
-    @media (max-width: 720px) {
-      display: none;
-    }
-  `,
-
   recordingInactiveControl: css`
     color: color-mix(in srgb, var(--foreground) 28%, transparent);
 

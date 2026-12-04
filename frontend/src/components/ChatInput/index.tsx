@@ -1063,7 +1063,6 @@ export function ChatInput({
                 <span className={cx('areqa-chat-input-mode-token', styles.modeToken)} data-testid="pdf-visual-read-token">
                   <FileSearch size={16} aria-hidden="true" />
                   <span className={styles.modeTokenLabel}>{addMenuLabels.pdfVisualRead}</span>
-                  <span className={styles.modeTokenHint} data-testid="pdf-visual-read-wait">{addMenuLabels.pdfVisualReadWait}</span>
                   <button type="button" onClick={() => setPdfVisualRead(false)} aria-label={addMenuLabels.cancelPdfVisualRead}>
                     <X size={12} />
                   </button>
@@ -1093,7 +1092,15 @@ export function ChatInput({
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               // A mode token already fills the start of the row; a placeholder after it reads as clutter.
-              placeholder={createImageActive || englishActive || pdfVisualReadActive ? '' : placeholder ?? t('askPlaceholder')}
+              // PDF圖文精讀 uses it for the wait hint instead, so the chip stays narrow and the
+              // hint disappears once the learner types.
+              placeholder={
+                pdfVisualReadActive
+                  ? addMenuLabels.pdfVisualReadWait
+                  : createImageActive || englishActive
+                    ? ''
+                    : placeholder ?? t('askPlaceholder')
+              }
               disabled={disabled}
               rows={1}
               maxLength={maxLength + 100}
