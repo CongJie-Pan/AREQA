@@ -391,7 +391,6 @@ const ADD_MENU_LABELS = {
     pdfVisualReadDescription: '把 PDF 每頁當圖片讀，圖表數值也看得到',
     pdfVisualReadHint: 'PDF圖文精讀：附上 PDF 後，會先逐頁看圖再回答（約需 30–60 秒）',
     cancelPdfVisualRead: '取消 PDF圖文精讀',
-    pdfVisualReadWait: '較慢，約 30–60 秒',
   },
   'zh-CN': {
     open: '新增',
@@ -405,7 +404,6 @@ const ADD_MENU_LABELS = {
     pdfVisualReadDescription: '把 PDF 每页当图片读，图表数值也看得到',
     pdfVisualReadHint: 'PDF图文精读：附上 PDF 后，会先逐页看图再回答（约需 30–60 秒）',
     cancelPdfVisualRead: '取消 PDF图文精读',
-    pdfVisualReadWait: '较慢，约 30–60 秒',
   },
   en: {
     open: 'Add',
@@ -419,7 +417,6 @@ const ADD_MENU_LABELS = {
     pdfVisualReadDescription: 'Read each PDF page as an image, figures included',
     pdfVisualReadHint: 'PDF visual read: with a PDF attached, every page is read as an image before the answer (about 30–60 s)',
     cancelPdfVisualRead: 'Cancel PDF visual read',
-    pdfVisualReadWait: 'Slower, about 30–60 s',
   },
 } as const;
 
@@ -1118,15 +1115,7 @@ export function ChatInput({
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               // A mode token already fills the start of the row; a placeholder after it reads as clutter.
-              // PDF圖文精讀 uses it for the wait hint instead, so the chip stays narrow and the
-              // hint disappears once the learner types.
-              placeholder={
-                pdfVisualReadActive
-                  ? addMenuLabels.pdfVisualReadWait
-                  : createImageActive || englishActive
-                    ? ''
-                    : placeholder ?? t('askPlaceholder')
-              }
+              placeholder={createImageActive || englishActive || pdfVisualReadActive ? '' : placeholder ?? t('askPlaceholder')}
               disabled={disabled}
               rows={1}
               maxLength={maxLength + 100}

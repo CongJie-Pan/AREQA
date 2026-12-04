@@ -270,8 +270,8 @@ describe('ChatInput', () => {
     mockOnSend.mockResolvedValue({ completed: true });
     render(<ChatInput onSend={mockOnSend} />);
     expect(screen.getByTestId('pdf-visual-read-token')).toHaveTextContent('PDF圖文精讀');
-    // The wait hint is the placeholder, so the chip stays narrow and the textarea keeps its width.
-    expect(screen.getByLabelText('訊息輸入框')).toHaveAttribute('placeholder', '較慢，約 30–60 秒');
+    // No inline wait hint: the chip is just the mode name and the empty input shows nothing after it.
+    expect(screen.getByLabelText('訊息輸入框')).toHaveAttribute('placeholder', '');
     expect(screen.getByTestId('pdf-visual-read-token')).not.toHaveTextContent('30–60');
 
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '整理重點' } });
