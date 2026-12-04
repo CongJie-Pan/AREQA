@@ -250,8 +250,16 @@ async def run_deep_read(
     from services.agent_harness.loop import HarnessError
     from services.agent_harness.skills.visual_pdf_read import run_visual_pdf_read
     from services.agent_harness.tools.document import DocumentSession
+    from services.memory_diagnostics import log_memory_snapshot, memory_headroom_bytes
 
     started = time.monotonic()
+    min_headroom = int(float(getattr(settings, "document_deep_read_min_headroom_mb", 0)) * 1024 * 1024)
+    log_memory_snapshot("deep_read_started", conversation_id=conversation_id)
+    headroom = memory_headroom_bytes()
+    if min_headroom and headroom is not None and headroom < min_headroom:
+        logger.warning("deep_read.fallback conversation_id=%s reason=low_memory headroom_mb=%s",
+                       conversation_id, headroom // (1024 * 1024))
+        return None
     cache_key = deep_read_cache_key(conversation_id, source.pdf_bytes) if cache is not None else ""
     prior = _load_cached(cache, cache_key)
     prior_notes = prior.get("notes") if prior else None
@@ -259,7 +267,8 @@ async def run_deep_read(
         logger.info("agent_harness.%s conversation_id=%s", "cache_hit" if prior_notes else "cache_miss",
                     conversation_id)
     try:
-        session = DocumentSession(source.pdf_bytes, source.filename, cache=cache, cache_key=cache_key)
+        session = DocumentSession(source.pdf_bytes, source.filename, cache=cache, cache_key=cache_key,
+                                  min_headroom_bytes=min_headroom)
         if prior:
             # Coverage carries over: pages seen in earlier turns stay seen.
             session.pages_as_image.update(p for p in prior.get("as_image", []) if 1 <= p <= session.page_count)
@@ -304,6 +313,7 @@ async def run_deep_read(
         return None
     finally:
         session.close()
+        log_memory_snapshot("deep_read_finished", conversation_id=conversation_id)
     if not outcome.notes.strip() and not outcome.survey_notes.strip():
         logger.warning("deep_read.fallback conversation_id=%s reason=empty_notes", conversation_id)
         return None

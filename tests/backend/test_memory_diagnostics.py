@@ -41,3 +41,30 @@ def test_missing_metrics_and_unsafe_ids_are_logged_without_failing(tmp_path, mon
     assert "rss_bytes=None" in caplog.text
     assert "cgroup_oom_kill_total=None" in caplog.text
     assert "private" not in caplog.text
+
+
+def test_headroom_excludes_reclaimable_file_cache(tmp_path, monkeypatch):
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    (proc / "cgroup").write_text("0::/\n")
+    cgroup = tmp_path / "cgroup"
+    cgroup.mkdir()
+    mb = 1024 * 1024
+    (cgroup / "memory.current").write_text(f"{400 * mb}\n")
+    (cgroup / "memory.max").write_text(f"{512 * mb}\n")
+    (cgroup / "memory.stat").write_text(f"anon {300 * mb}\nfile {100 * mb}\ninactive_file {60 * mb}\n")
+    monkeypatch.setattr(memory_diagnostics, "_PROC", proc)
+    monkeypatch.setattr(memory_diagnostics, "_CGROUP", cgroup)
+
+    assert memory_diagnostics.memory_headroom_bytes() == (512 - 340) * mb
+
+    (cgroup / "memory.max").write_text("max\n")
+    assert memory_diagnostics.memory_headroom_bytes() is None
+
+
+def test_headroom_is_unknown_without_cgroup_and_release_never_raises(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory_diagnostics, "_PROC", tmp_path / "missing_proc")
+    monkeypatch.setattr(memory_diagnostics, "_CGROUP", tmp_path / "missing_cgroup")
+
+    assert memory_diagnostics.memory_headroom_bytes() is None
+    memory_diagnostics.release_memory()

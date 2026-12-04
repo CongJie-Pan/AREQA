@@ -196,6 +196,9 @@ async def survey_document(
                     logger.debug("agent_harness.progress_callback_failed")
 
     await asyncio.gather(*(read_batch(i, b) for i, b in enumerate(batches)))
+    from services.memory_diagnostics import log_memory_snapshot
+
+    log_memory_snapshot("deep_read_survey_completed", conversation_id=conversation_id)
     logger.info(
         "agent_harness.survey_completed conversation_id=%s pages=%s pages_read=%s batches=%s failed_batches=%s "
         "prompt_tokens=%s completion_tokens=%s elapsed_ms=%s",

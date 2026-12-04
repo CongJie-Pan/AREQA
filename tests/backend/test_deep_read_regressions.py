@@ -115,3 +115,75 @@ def test_zoom_and_view_render_at_final_size_not_full_dpi(monkeypatch):
     assert rendered[0] <= MAX_VIEW_EDGE
     assert rendered[1] <= MAX_ZOOM_EDGE
     assert abs(rendered[2] - 1440 * 0.2 * ZOOM_DPI / 72) <= 2  # 880 px, full detail
+
+
+def _text_deck(pages: int) -> bytes:
+    pymupdf = pytest.importorskip("pymupdf")
+    document = pymupdf.open()
+    for index in range(pages):
+        document.new_page(width=600, height=400).insert_text((40, 60), f"Page {index + 1}")
+    data = document.tobytes()
+    document.close()
+    return data
+
+
+def _headroom_after(monkeypatch, ok_calls: int) -> None:
+    """Report plenty of container memory for ``ok_calls`` checks, then 10 MB."""
+    from services import memory_diagnostics
+
+    calls = {"n": 0}
+
+    def headroom():
+        calls["n"] += 1
+        return 1024 * 1024 * 1024 if calls["n"] <= ok_calls else 10 * 1024 * 1024
+
+    monkeypatch.setattr(memory_diagnostics, "memory_headroom_bytes", headroom)
+
+
+@pytest.mark.asyncio
+async def test_low_memory_mid_read_still_answers_from_pages_read(monkeypatch):
+    """Bug 4: near the memory limit the read stops early instead of the instance restarting.
+
+    The second survey batch and the zoom are refused, and the answer is still
+    written from the first batch with the unread pages disclosed.
+    """
+    from services.agent_harness.skills.visual_pdf_read import run_visual_pdf_read
+    from tests.backend.agent_harness_fakes import reply, tool_call
+
+    _headroom_after(monkeypatch, ok_calls=6)  # exactly the first survey batch of 6 pages
+    session = DocumentSession(_text_deck(8), "deck.pdf", min_headroom_bytes=128 * 1024 * 1024)
+    client = SurveyAwareClient([
+        reply(calls=[tool_call("c1", "zoom", page=2, bbox=[0, 0, 0.5, 0.5])]),
+        reply("## Reading notes\n- p.2: from the survey"),
+    ])
+    try:
+        outcome = await run_visual_pdf_read(client, "m", session, "q", conversation_id="conv",
+                                            deadline_seconds=30)
+    finally:
+        session.close()
+
+    assert outcome.pages_as_image == [1, 2, 3, 4, 5, 6]
+    assert outcome.pages_unread == [7, 8]
+    assert outcome.notes.endswith("from the survey")
+    tool_message = client.loop.requests[1]["messages"][-1]
+    assert tool_message["role"] == "tool" and "error" in str(tool_message["content"])
+
+
+@pytest.mark.asyncio
+async def test_low_memory_before_deep_read_falls_back_to_normal_path(monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    from services.orchestration.deep_read import DeepReadSource, run_deep_read
+
+    _headroom_after(monkeypatch, ok_calls=0)
+    caplog.set_level("INFO")
+    settings = SimpleNamespace(document_deep_read_min_headroom_mb=128.0, document_deep_read_max_pages=80,
+                               document_deep_read_model="m", document_deep_read_budget_seconds=30.0,
+                               document_deep_read_max_steps=3, document_deep_read_max_images=4)
+    client = SurveyAwareClient([])
+
+    run = await run_deep_read(client, conversation_id="conv", last_user_msg="q",
+                              source=DeepReadSource("x.pdf", _text_deck(2)), settings=settings)
+
+    assert run is None and client.survey_requests == 0
+    assert "reason=low_memory" in caplog.text and "stage=deep_read_started" in caplog.text

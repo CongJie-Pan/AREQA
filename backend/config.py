@@ -166,6 +166,10 @@ class Settings(BaseSettings):
     # Per-process follow-up cache (rendered pages + reading notes); best-effort.
     document_deep_read_cache_ttl_seconds: float = 1800.0
     document_deep_read_cache_max_mb: float = 64.0
+    # Stop rendering pages when less container memory than this is left, so the
+    # turn answers from what was read instead of the instance being restarted.
+    # Only enforced where a cgroup memory limit is visible; 0 disables it.
+    document_deep_read_min_headroom_mb: float = 128.0
 
     # Backend-only Supabase Storage credentials for persisted PDF visuals.
     # The service role key must never be exposed to browser code.

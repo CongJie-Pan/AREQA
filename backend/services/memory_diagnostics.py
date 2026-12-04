@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import gc
 import logging
 import os
 import re
@@ -26,7 +28,7 @@ def _number(value: str) -> int | None:
         return None
 
 
-def _cgroup_memory() -> tuple[int | None, int | None, int | None, int | None, int | None]:
+def _cgroup_dir() -> Path | None:
     # A container can mount its own cgroup as the root of the visible hierarchy.
     candidates = []
     for line in _read(_PROC / "cgroup").splitlines():
@@ -36,11 +38,16 @@ def _cgroup_memory() -> tuple[int | None, int | None, int | None, int | None, in
                 candidates.append(_CGROUP / relative)
             break
     candidates.append(_CGROUP)
-
     for directory in candidates:
+        if _number(_read(directory / "memory.current")) is not None:
+            return directory
+    return None
+
+
+def _cgroup_memory() -> tuple[int | None, int | None, int | None, int | None, int | None]:
+    directory = _cgroup_dir()
+    if directory is not None:
         current = _number(_read(directory / "memory.current"))
-        if current is None:
-            continue
         peak = _number(_read(directory / "memory.peak"))
         limit = _number(_read(directory / "memory.max"))
         events = {}
@@ -50,6 +57,41 @@ def _cgroup_memory() -> tuple[int | None, int | None, int | None, int | None, in
                 events[fields[0]] = fields[1]
         return current, peak, limit, _number(events.get("oom", "")), _number(events.get("oom_kill", ""))
     return None, None, None, None, None
+
+
+def memory_headroom_bytes() -> int | None:
+    """Return bytes left before the container memory limit, or None when unknown.
+
+    Inactive file cache is reclaimed before the limit is enforced, so it does
+    not count as used (the same working-set figure container platforms use).
+    Hosts without a cgroup v2 memory limit (local development) return None.
+    """
+    directory = _cgroup_dir()
+    if directory is None:
+        return None
+    current = _number(_read(directory / "memory.current"))
+    limit = _number(_read(directory / "memory.max"))  # "max" (no limit) parses to None
+    if current is None or limit is None:
+        return None
+    inactive_file = 0
+    for line in _read(directory / "memory.stat").splitlines():
+        if line.startswith("inactive_file "):
+            inactive_file = _number(line.split()[1]) or 0
+            break
+    return limit - max(0, current - inactive_file)
+
+
+def release_memory() -> None:
+    """Collect garbage and return freed heap pages to the OS; never raises.
+
+    After large transient buffers (rendered pages, base64 payloads) are freed,
+    glibc keeps the pages in its arenas, so RSS stays high until trimmed.
+    """
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass  # Not glibc (macOS, musl): the trim is only an optimization.
 
 
 def log_memory_snapshot(

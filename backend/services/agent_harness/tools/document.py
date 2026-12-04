@@ -37,6 +37,10 @@ def _size_bucket(num_bytes: int) -> str:
     return "ge2m"
 
 
+class MemoryBudgetError(RuntimeError):
+    """Raised instead of rendering when the container is close to its memory limit."""
+
+
 class DocumentSession:
     """One opened PDF plus coverage tracking for a single harness run.
 
@@ -49,10 +53,12 @@ class DocumentSession:
         filename: Sanitized display filename (model-facing only, never logged).
         cache: Optional page-image cache with ``get_page``/``put_page``.
         cache_key: Key prefix for ``cache`` (conversation + file hash).
+        min_headroom_bytes: Refuse new renders (``MemoryBudgetError``) once
+            less than this much container memory is left; 0 disables the guard.
     """
 
     def __init__(self, pdf_bytes: bytes, filename: str = "document.pdf", *, cache: Any = None,
-                 cache_key: str = "") -> None:
+                 cache_key: str = "", min_headroom_bytes: int = 0) -> None:
         import pymupdf
 
         self._document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
@@ -64,6 +70,7 @@ class DocumentSession:
         self.zooms: list[tuple[int, tuple[float, float, float, float]]] = []
         self._cache = cache
         self._cache_key = cache_key
+        self._min_headroom_bytes = max(0, int(min_headroom_bytes))
         self._lock = asyncio.Lock()
 
     @property
@@ -73,8 +80,23 @@ class DocumentSession:
         return [p for p in range(1, self.page_count + 1) if p not in seen]
 
     def close(self) -> None:
-        """Release the PyMuPDF document."""
+        """Release the PyMuPDF document and hand freed render buffers back to the OS."""
+        from services.memory_diagnostics import release_memory
+
         self._document.close()
+        release_memory()
+
+    def _check_memory(self) -> None:
+        if not self._min_headroom_bytes:
+            return
+        from services.memory_diagnostics import memory_headroom_bytes
+
+        headroom = memory_headroom_bytes()
+        # The platform restarts the whole instance at its memory limit, losing the
+        # answer. Stopping here keeps the turn alive: a survey batch is left unread
+        # and a tool call fails, and the answer is written from what was read.
+        if headroom is not None and headroom < self._min_headroom_bytes:
+            raise MemoryBudgetError("memory headroom below the deep-read floor")
 
     def outline(self) -> str:
         """Return a compact per-page outline: number, figure flag, first words."""
@@ -97,6 +119,7 @@ class DocumentSession:
                 return cached
         import pymupdf
 
+        self._check_memory()
         pdf_page = self._document.load_page(page - 1)
         rect = pdf_page.rect
         clip_rect = None
@@ -131,8 +154,14 @@ class DocumentSession:
         PyMuPDF documents are not thread-safe, so every render of this session
         goes through ``_lock`` even when survey batches run concurrently.
         """
+        from services.memory_diagnostics import release_memory
+
         async with self._lock:
-            return [await asyncio.to_thread(self.render, page, dpi=dpi) for page in pages]
+            images = [await asyncio.to_thread(self.render, page, dpi=dpi) for page in pages]
+        # Each page's pixmap and PNG encoder buffers are freed by now; trim them
+        # so concurrent survey batches do not stack retained heap.
+        release_memory()
+        return images
 
     def text(self, start: int, end: int) -> str:
         """Return bounded text for pages ``start..end`` with page markers."""
