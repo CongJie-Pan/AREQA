@@ -7,6 +7,9 @@ Each test reproduces one bug a learner hit, so it stays fixed:
 2. A 14-page image-heavy slide deck restarted the 512 MB instance mid-survey:
    MuPDF's global image store grew about 25 MB per rendered page, and the turn
    ended with "這次沒有產生回答內容".
+3. After the store fix the same deck still died right after the survey: a
+   full-page zoom rendered 4400x2475 px at 220 DPI before downscaling, which
+   added about 180 MB at peak.
 
 The regenerate bug ("Read 0 pages as images" on a cached follow-up) is covered
 by ``test_deep_read_integration.test_follow_up_reuses_cached_notes_and_coverage``
@@ -85,3 +88,30 @@ async def test_survey_of_image_heavy_deck_keeps_memory_flat():
     assert session.pages_as_image == set(range(1, 9))
     assert len(notes.splitlines()) == 8
     assert growth < 80, f"RSS grew {growth} MB while surveying 8 slides"
+
+
+def test_zoom_and_view_render_at_final_size_not_full_dpi(monkeypatch):
+    """Bug 3: MuPDF must never rasterize a slide far beyond the size we keep."""
+    pymupdf = pytest.importorskip("pymupdf")
+    from services.agent_harness.tools.document import MAX_VIEW_EDGE, MAX_ZOOM_EDGE, VIEW_DPI, ZOOM_DPI
+
+    rendered = []
+    original = pymupdf.Page.get_pixmap
+
+    def spy(self, *args, **kwargs):
+        pixmap = original(self, *args, **kwargs)
+        rendered.append(max(pixmap.width, pixmap.height))
+        return pixmap
+
+    monkeypatch.setattr(pymupdf.Page, "get_pixmap", spy)
+    session = DocumentSession(_image_heavy_deck(pages=1), "調節中介_ppt.pdf")
+    try:
+        session.render(1, dpi=VIEW_DPI)                           # 2000 px at full DPI
+        session.render(1, dpi=ZOOM_DPI, clip=(0, 0, 1, 1))        # 4400 px at full DPI
+        session.render(1, dpi=ZOOM_DPI, clip=(0.1, 0.1, 0.3, 0.3))  # small: keeps 220 DPI
+    finally:
+        session.close()
+
+    assert rendered[0] <= MAX_VIEW_EDGE
+    assert rendered[1] <= MAX_ZOOM_EDGE
+    assert abs(rendered[2] - 1440 * 0.2 * ZOOM_DPI / 72) <= 2  # 880 px, full detail

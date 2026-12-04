@@ -24,6 +24,8 @@ OUTLINE_SNIPPET_CHARS = 90
 VIEW_DPI = 100
 ZOOM_DPI = 220
 MAX_ZOOM_EDGE = 1600
+# Full pages end up at most this many pixels on the long edge (same as _downscale_png).
+MAX_VIEW_EDGE = 1400
 MIN_ZOOM_AREA = 0.01
 _FIGURE_WORDS = re.compile(r"\b(fig(?:ure)?|graph|chart|plot|diagram|table)\b|圖|表", re.IGNORECASE)
 
@@ -102,12 +104,20 @@ class DocumentSession:
             x0, y0, x1, y1 = clip
             clip_rect = pymupdf.Rect(rect.x0 + x0 * rect.width, rect.y0 + y0 * rect.height,
                                      rect.x0 + x1 * rect.width, rect.y0 + y1 * rect.height)
+        # Render at the final size instead of rendering big and downscaling: a
+        # full-page zoom of a 1440x810 pt slide at 220 DPI is 4400x2475 px, and
+        # it plus its PNG and resize copies added about 180 MB at peak.
+        region = clip_rect or rect
+        edge = MAX_ZOOM_EDGE if clip is not None else MAX_VIEW_EDGE
+        dpi = min(dpi, max(36, int(edge * 72 / max(region.width, region.height, 1))))
         png = pdf_page.get_pixmap(dpi=dpi, clip=clip_rect).tobytes("png")
         # MuPDF keeps decoded page images in a global store (up to 256 MB) after a
         # render. On image-heavy slide decks that grew about 25 MB per page and
         # pushed a 512 MB instance into an OOM restart mid-survey, so empty it.
         pymupdf.TOOLS.store_shrink(100)
-        if clip is None or max(PdfVisualRenderingMixin._png_dimensions(png)) > MAX_ZOOM_EDGE:
+        # Safety net only; the DPI above already keeps pages within these edges.
+        limit = MAX_ZOOM_EDGE if clip is not None else MAX_VIEW_EDGE
+        if max(PdfVisualRenderingMixin._png_dimensions(png)) > limit:
             png = PdfVisualRenderingMixin._downscale_png(png)
         if not PdfVisualRenderingMixin._is_valid_png(png):
             raise ValueError("rendered image failed validation")

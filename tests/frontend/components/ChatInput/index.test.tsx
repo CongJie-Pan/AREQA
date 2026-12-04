@@ -283,6 +283,36 @@ describe('ChatInput', () => {
     expect(mockSetPdfVisualRead).toHaveBeenCalledWith(false);
   });
 
+  // Regression: the chip sat beside the textarea, so long questions wrapped in a
+  // narrow column. It now leads the first text line and later lines use the full width.
+  it('flows the mode chip inline with the text by indenting only the first line', () => {
+    pdfVisualReadOn = true;
+    const realRect = Element.prototype.getBoundingClientRect;
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if ((this as HTMLElement).dataset?.testid === 'chat-input-mode-tokens') {
+        return { width: 150.4, height: 22, top: 0, left: 0, right: 150.4, bottom: 22, x: 0, y: 0, toJSON: () => ({}) };
+      }
+      return realRect.call(this);
+    });
+    try {
+      render(<ChatInput onSend={mockOnSend} />);
+      const textarea = screen.getByLabelText('訊息輸入框');
+      const tokens = screen.getByTestId('chat-input-mode-tokens');
+      // Same field as the text, not a separate flex column beside it.
+      expect(tokens.parentElement).toBe(textarea.parentElement);
+      expect(tokens).toContainElement(screen.getByTestId('pdf-visual-read-token'));
+      expect(textarea.style.textIndent).toBe('157px');
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
+  it('does not indent the text when no mode is on', () => {
+    render(<ChatInput onSend={mockOnSend} />);
+    expect(screen.queryByTestId('chat-input-mode-tokens')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('訊息輸入框').style.textIndent).toBe('');
+  });
+
   it('turning Create Image on clears PDF圖文精讀', async () => {
     pdfVisualReadOn = true;
     render(<ChatInput onSend={mockOnSend} />);

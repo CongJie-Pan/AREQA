@@ -212,12 +212,41 @@ export const useStyles = createStyles(({ css, token }) => ({
     white-space: nowrap;
   `,
 
+  // Chips and textarea share one box; the chips cover the start of the first
+  // text line and the textarea indents that line by their measured width.
+  composerField: css`
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    /* As tall as the textarea, so top: 0 below is always the first text line. */
+    align-self: center;
+  `,
+
+  modeTokens: css`
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    display: inline-flex;
+    height: 22px;
+    max-width: 60%;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+
+    /* Only the chips themselves take clicks; the rest falls through to the textarea. */
+    & > * {
+      pointer-events: auto;
+    }
+  `,
+
   modeToken: css`
     display: inline-flex;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     align-items: center;
     gap: 5px;
-    max-width: 45%;
     color: #6ea8fe;
     font-size: 14px;
     line-height: 22px;

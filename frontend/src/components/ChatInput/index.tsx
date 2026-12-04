@@ -47,6 +47,8 @@ const DICTATION_WAVE_BAR_COUNT = 34;
 const IDLE_DICTATION_WAVE_LEVEL = 0.1;
 const EXPANDED_COMPOSER_MIN_SCROLL_HEIGHT = 34;
 const EXPANDED_COMPOSER_MIN_CHARS = 96;
+// Space between the last mode chip and the first typed character.
+const MODE_TOKEN_GAP_PX = 6;
 const SUPPORTED_ATTACHMENT_TYPES = new Set([
   'image/png', 'image/jpeg', 'image/webp', 'image/gif',
   'application/pdf', 'text/plain', 'text/markdown',
@@ -502,6 +504,24 @@ export function ChatInput({
     || value.includes('\n')
     || value.length > EXPANDED_COMPOSER_MIN_CHARS;
 
+  // Mode chips sit on the first text line like a leading word: the textarea's
+  // first line is indented by their width, so wrapped lines start at the left
+  // edge under the chips instead of in a narrow column beside them.
+  const modeTokensRef = useRef<HTMLDivElement>(null);
+  const [modeIndent, setModeIndent] = useState(0);
+  const hasModeToken = createImageActive || englishActive || pdfVisualReadActive;
+  useLayoutEffect(() => {
+    const tokens = modeTokensRef.current;
+    if (!hasModeToken || !tokens) return;
+    const measure = () => setModeIndent(Math.ceil(tokens.getBoundingClientRect().width) + MODE_TOKEN_GAP_PX);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(tokens);
+    return () => observer?.disconnect();
+  }, [hasModeToken, createImageActive, englishActive, pdfVisualReadActive, language]);
+  // Without a chip there is nothing to indent past, whatever was measured last.
+  const textIndent = hasModeToken ? modeIndent : 0;
+
   // Measure before paint; width/font changes can wrap text without changing value.
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -536,7 +556,7 @@ export function ChatInput({
       window.removeEventListener('resize', resize);
       document.fonts?.removeEventListener('loadingdone', resize);
     };
-  }, [value, dictationState, language]);
+  }, [value, dictationState, language, textIndent]);
 
   // Focus textarea when quotedText changes
   useEffect(() => {
@@ -1049,6 +1069,9 @@ export function ChatInput({
         ) : (
           <>
             {/* Active modes sit inline after "+", as icon + name (icon only on narrow screens). */}
+            <div className={styles.composerField}>
+            {hasModeToken && (
+            <div ref={modeTokensRef} className={styles.modeTokens} data-testid="chat-input-mode-tokens">
             {createImageActive && (
               <Tooltip title={addMenuLabels.createImage}>
                 <span className={cx('areqa-chat-input-mode-token', styles.modeToken)}>
@@ -1084,9 +1107,12 @@ export function ChatInput({
                 </span>
               </Tooltip>
             )}
+            </div>
+            )}
             <textarea
               ref={textareaRef}
               className="areqa-chat-input-textarea"
+              style={textIndent ? { textIndent } : undefined}
               value={value}
               onChange={handleChange}
               onKeyDown={handleKeyDown}
@@ -1106,6 +1132,7 @@ export function ChatInput({
               maxLength={maxLength + 100}
               aria-label={t('messageTextarea')}
             />
+            </div>
             <Tooltip title={useWebSearch ? webSearchLabels.disable : webSearchLabels.enable} color="#262626" styles={{ container: { color: '#ffffff' } }}>
               <button
                 type="button"
