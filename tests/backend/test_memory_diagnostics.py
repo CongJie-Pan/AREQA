@@ -1,5 +1,7 @@
 import logging
 
+import pytest
+
 from services import memory_diagnostics
 
 
@@ -68,3 +70,58 @@ def test_headroom_is_unknown_without_cgroup_and_release_never_raises(tmp_path, m
 
     assert memory_diagnostics.memory_headroom_bytes() is None
     memory_diagnostics.release_memory()
+
+
+def test_pdf_runtime_warm_up_returns_import_heap_and_logs_time(monkeypatch, caplog):
+    import sys
+
+    imported_before_release = []
+    monkeypatch.setattr(memory_diagnostics, "release_memory",
+                        lambda: imported_before_release.append("pymupdf" in sys.modules))
+    caplog.set_level(logging.INFO, logger=memory_diagnostics.__name__)
+
+    assert memory_diagnostics.warm_pdf_runtime() is True
+    assert imported_before_release == [True]
+    assert "startup.pdf_runtime_warmed elapsed_ms=" in caplog.text
+
+
+def test_pdf_runtime_warm_up_fails_soft_without_pymupdf(monkeypatch, caplog):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "pymupdf", None)  # makes `import pymupdf` raise ImportError
+    released = []
+    monkeypatch.setattr(memory_diagnostics, "release_memory", lambda: released.append(True))
+
+    assert memory_diagnostics.warm_pdf_runtime() is False
+    assert released == []
+    assert "startup.pdf_runtime_warm_failed reason=ModuleNotFoundError" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_startup_loads_pymupdf_before_serving_requests(monkeypatch):
+    """The first PDF turn on a fresh instance paid +140 MB for this import (2026-12-07 09:53)."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    import job_store
+    import main
+    import redis_client
+    from services.memory.gum import runtime as gum_runtime
+    from services.memory.store import service as store_service
+    from services.retrieval import cache as rag_cache_module
+
+    calls = []
+    monkeypatch.setattr(memory_diagnostics, "warm_pdf_runtime", lambda: calls.append("warm") or True)
+    monkeypatch.setattr(store_service, "init_global_store", MagicMock())
+    monkeypatch.setattr(redis_client, "log_redis_open_status", AsyncMock())
+    monkeypatch.setattr(job_store, "init_agent_job_store", MagicMock())
+    monkeypatch.setattr(job_store, "agent_job_worker", AsyncMock())
+    monkeypatch.setattr(gum_runtime, "run_reflection_loop", AsyncMock())
+    monkeypatch.setattr(rag_cache_module, "RagCacheService", MagicMock())
+    # startup_event rebinds these globals; restore them so later tests see the real ones.
+    monkeypatch.setattr(main, "rag_cache", main.rag_cache)
+    for name in ("agent_job_worker", "reflection_task"):
+        monkeypatch.setattr(main.app.state, name, getattr(main.app.state, name, None), raising=False)
+
+    await main.startup_event()
+
+    assert calls == ["warm"]

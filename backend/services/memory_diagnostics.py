@@ -7,6 +7,7 @@ import gc
 import logging
 import os
 import re
+import time
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,29 @@ def release_memory() -> None:
         ctypes.CDLL("libc.so.6").malloc_trim(0)
     except (OSError, AttributeError):
         pass  # Not glibc (macOS, musl): the trim is only an optimization.
+
+
+def warm_pdf_runtime() -> bool:
+    """Import PyMuPDF once at startup and return its import-time heap; never raises.
+
+    The first ``import pymupdf`` keeps ~40 MB resident. When its 2.6 MB generated
+    ``mupdf.py`` has no usable bytecode it also compiles it, which costs ~90 MB
+    more for about a second. Paid inside the first PDF turn, that stacked on top
+    of deep read (production 2026-12-07: +140 MB in 2.0 s while extracting text).
+    Paid here, before requests arrive, the transient part is returned at once.
+
+    Returns:
+        False when PyMuPDF is unavailable; PDF features then fail soft as before.
+    """
+    started = time.monotonic()
+    try:
+        import pymupdf  # noqa: F401
+    except Exception as exc:
+        logger.warning("startup.pdf_runtime_warm_failed reason=%s", type(exc).__name__)
+        return False
+    release_memory()
+    logger.info("startup.pdf_runtime_warmed elapsed_ms=%d", int((time.monotonic() - started) * 1000))
+    return True
 
 
 def log_memory_snapshot(

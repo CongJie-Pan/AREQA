@@ -379,7 +379,13 @@ async def startup_event():
     from job_store import init_agent_job_store
     from redis_client import log_redis_open_status
     log_memory_snapshot("startup")
-    
+    # Load PyMuPDF before requests arrive so its one-time import cost is not
+    # stacked on the first PDF圖文精讀 turn; see warm_pdf_runtime.
+    from services.memory_diagnostics import warm_pdf_runtime
+
+    warm_pdf_runtime()
+    log_memory_snapshot("pdf_runtime_warmed")
+
     # Init store
     store = init_global_store(budget_limit=1000000)
     print("Memory Store initialized successfully.")
