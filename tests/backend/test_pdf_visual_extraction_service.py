@@ -253,3 +253,38 @@ def test_image_rects_match_xref_lookup_without_decoding_images(monkeypatch):
 
     # The xref lookup repeats a reused image once per resource name; callers dedupe.
     assert rects == sorted(set(expected)) and len(rects) == 3
+
+
+def test_each_rendered_candidate_empties_mupdf_store_before_the_next(monkeypatch):
+    """Four candidates must not stack their decoded slide art in MuPDF's store.
+
+    Production (2026-12-07 09:39) rose 248 -> 378 MB RSS inside this preflight:
+    each render left its page's background art in the process-wide store, and the
+    store was emptied only after the last page. Locally the same deck peaks
+    +132 MB that way and +61 MB with a per-page shrink.
+    """
+
+    events: list[str] = []
+    original_pixmap = fitz.Page.get_pixmap
+    original_shrink = fitz.TOOLS.store_shrink
+
+    def get_pixmap(page, *args, **kwargs):
+        events.append("render")
+        return original_pixmap(page, *args, **kwargs)
+
+    def store_shrink(percent):
+        events.append("shrink")
+        return original_shrink(percent)
+
+    monkeypatch.setattr(fitz.Page, "get_pixmap", get_pixmap)
+    monkeypatch.setattr(fitz.TOOLS, "store_shrink", staticmethod(store_shrink))
+
+    candidates = PdfVisualExtractionService(max_candidates=4).extract_candidates(
+        pdf_bytes=make_slide_with_background_art(pages=4), filename="deck.pdf",
+    )
+
+    assert len(candidates) == 4
+    renders = [index for index, event in enumerate(events) if event == "render"]
+    assert len(renders) == 4, events
+    for index in renders:
+        assert events[index + 1] == "shrink", events

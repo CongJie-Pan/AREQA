@@ -166,6 +166,10 @@ class PdfVisualExtractionService(PdfVisualGeometryMixin, PdfVisualRenderingMixin
                     plan_item=plan_item,
                     selection_source=selection_mode,
                 )
+                # Rendering decodes the slide's background art into MuPDF's
+                # process-wide store; empty it per page so the candidates do not
+                # stack (+132 MB -> +61 MB peak for four slides of the reported deck).
+                fitz.TOOLS.store_shrink(100)
                 if candidate:
                     candidates.append(candidate)
             self._log_completed(conversation_id, filename, page_count, len(candidates), "ok")
