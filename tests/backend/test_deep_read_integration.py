@@ -174,3 +174,79 @@ async def test_follow_up_reuses_cached_notes_and_coverage(caplog):
     assert "以圖片看過: 1-4" in system and "未讀: none" in system
     assert "回答的第一句必須" not in system
     assert "value 6.2" not in caplog.text and "請用圖片讀" not in caplog.text
+
+
+class _VisualService(_Service):
+    """The preflight surface prepare_answer reaches when enable_visual_preflight is on."""
+
+    def __init__(self, client):
+        super().__init__(client)
+        self.output_image_service = _ImageService()
+        self.page_thumbnail_runs = 0
+        decision = SimpleNamespace(
+            allowed=True, blocking_allowed=False, trigger="response_policy_optional",
+            visual_support="OPTIONAL", visual_reason="KNOWLEDGE_EXPLANATION",
+            explicit_visual_request=False, known_visual_affordance=False, max_images=2,
+        )
+        self.visual_answer_service = SimpleNamespace(preflight_decision=lambda *args, **kwargs: decision)
+
+    async def _extract_attachment_visual_candidates(self, sources, conversation_id, **kwargs):
+        self.page_thumbnail_runs += 1
+        return [SimpleNamespace(slot_id="pdf_img_1")]
+
+    def _add_verified_visual_instruction(self, messages, blocks, **kwargs):
+        return messages
+
+
+async def _prepare_images(service, *, attachment_task=AttachmentTask.NONE):
+    policy = SimpleNamespace(legacy_policy="DIRECT_ANSWER", attachment_task=attachment_task,
+                             attachment_reason=SimpleNamespace(value="test"))
+    *_, blocks = await answer_preparation.prepare_answer(
+        service, user_id="u", conversation_id="c-vis", messages=[{"role": "user", "content": "q"}],
+        use_rag=False, use_web_search=False, force_think=False, context_results_obj=None,
+        last_user_msg="請用圖片讀", run_state=SimpleNamespace(context_prompt="", web_search_results=None),
+        trace=SimpleNamespace(mark=lambda _name: None), turn_plan=None, turn_plan_enabled=False,
+        response_policy=policy, interface_language="zh-TW", tutor_profile="general",
+        response_mode="text", has_attachments=True, attachments=[{"type": "text", "text": "doc"}],
+        attachment_visual_sources=[{"filename": "deck.pdf", "pdf_bytes": _pdf_bytes()}],
+        pdf_attachment_count=1, max_tokens=2048, deep_read=True,
+    )
+    return blocks
+
+
+@pytest.mark.asyncio
+async def test_deep_read_images_replace_the_page_thumbnail_preflight(monkeypatch, caplog):
+    """Production deep-read turns never used the thumbnails, which cost ~7 s and the memory peak."""
+    caplog.set_level("INFO")
+    monkeypatch.setattr(answer_preparation.settings, "enable_visual_preflight", True)
+    service = _VisualService(_Client(zoom_page=3))
+
+    blocks = await _prepare_images(service)
+
+    assert service.page_thumbnail_runs == 0
+    assert list(blocks) == ["pdf_deep_1"]
+    assert "visual.attachment_preflight_skipped conversation_id=c-vis reason=deep_read_images" in caplog.text
+    assert "pdf_visual_preflight_started" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_deep_read_without_images_keeps_the_page_thumbnail_preflight(monkeypatch):
+    monkeypatch.setattr(answer_preparation.settings, "enable_visual_preflight", True)
+    service = _VisualService(_Client())  # the reader never zooms, so deep read yields no image
+
+    blocks = await _prepare_images(service)
+
+    assert service.page_thumbnail_runs == 1
+    assert list(blocks) == ["pdf_img_1"]
+
+
+@pytest.mark.asyncio
+async def test_paper_walkthrough_keeps_its_figure_preflight_next_to_deep_read(monkeypatch):
+    monkeypatch.setattr(answer_preparation.settings, "enable_visual_preflight", True)
+    monkeypatch.setattr(answer_preparation.settings, "enable_pdf_paper_auto_explain", True)
+    service = _VisualService(_Client(zoom_page=3))
+
+    blocks = await _prepare_images(service, attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN)
+
+    assert service.page_thumbnail_runs == 1
+    assert list(blocks) == ["pdf_deep_1", "pdf_img_1"]

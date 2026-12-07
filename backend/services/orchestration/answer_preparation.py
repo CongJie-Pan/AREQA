@@ -129,7 +129,22 @@ async def prepare_answer(service, *, user_id, conversation_id, messages, use_rag
             or (attachment_visual_sources and (
                 visual_preflight_decision.allowed or should_auto_explain_paper))
         )
-        if attachment_visual_sources and visual_preflight_allowed:
+        # PDF圖文精讀 already handed over the crops its reader inspected. The page
+        # thumbnails below went unused on every production deep-read turn yet cost
+        # ~7 s, four image-understanding calls and the turn's memory peak, so they
+        # run only when deep read produced no image (or for the paper walkthrough,
+        # whose figure planner needs its own picks).
+        deep_read_covers_visuals = bool(deep_read_blocks) and not should_auto_explain_paper
+        if attachment_visual_sources and visual_preflight_allowed and deep_read_covers_visuals:
+            logger.info(
+                "visual.attachment_preflight_skipped conversation_id=%s reason=deep_read_images "
+                "source_count=%s deep_read_image_count=%s",
+                conversation_id,
+                len(attachment_visual_sources),
+                len(deep_read_blocks),
+            )
+            preverified_image_blocks = {}
+        elif attachment_visual_sources and visual_preflight_allowed:
             log_memory_snapshot("pdf_visual_preflight_started", conversation_id=conversation_id)
             preflight_deadline = time.monotonic() + max(
                 0.5, float(settings.pdf_attachment_visual_preflight_budget_seconds))
