@@ -125,3 +125,32 @@ async def test_startup_loads_pymupdf_before_serving_requests(monkeypatch):
     await main.startup_event()
 
     assert calls == ["warm"]
+
+
+def test_snapshot_splits_container_memory_into_process_cache_and_shared(tmp_path, monkeypatch, caplog):
+    """A fresh container started with cgroup 266 MB but RSS 161 MB (2026-12-07 10:07);
+    the breakdown tells reclaimable file cache from charges that count toward an OOM kill."""
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    (proc / "cgroup").write_text("0::/\n")
+    cgroup = tmp_path / "cgroup"
+    cgroup.mkdir()
+    (cgroup / "memory.current").write_text("266000000\n")
+    (cgroup / "memory.stat").write_text(
+        "anon 150000000\nfile 105000000\nkernel 9000000\nshmem 4000000\n"
+        "active_file 25000000\ninactive_file 80000000\nbroken line here\nsock 0\n"
+    )
+    monkeypatch.setattr(memory_diagnostics, "_PROC", proc)
+    monkeypatch.setattr(memory_diagnostics, "_CGROUP", cgroup)
+    caplog.set_level(logging.INFO, logger=memory_diagnostics.__name__)
+
+    memory_diagnostics.log_memory_snapshot("startup")
+
+    assert ("cgroup_anon_bytes=150000000 cgroup_file_bytes=105000000 cgroup_active_file_bytes=25000000 "
+            "cgroup_inactive_file_bytes=80000000 cgroup_shmem_bytes=4000000 cgroup_kernel_bytes=9000000") in caplog.text
+
+    (cgroup / "memory.stat").unlink()
+    caplog.clear()
+    memory_diagnostics.log_memory_snapshot("startup")
+
+    assert "cgroup_anon_bytes=None" in caplog.text and "cgroup_kernel_bytes=None" in caplog.text
