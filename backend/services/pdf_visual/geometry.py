@@ -400,8 +400,13 @@ class PdfVisualGeometryMixin:
         import fitz  # type: ignore[import-not-found]
 
         captions: list[tuple[Any, str]] = []
+        # Only text blocks are read here. The default "dict" flags also embed every
+        # page image, which decodes them at full resolution: on a slide deck with two
+        # 3767x3375 background images per page that held ~96 MB per page and pushed
+        # the 512 MB instance into an OOM restart right after PDF圖文精讀.
+        flags = fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
         try:
-            blocks = page.get_text("dict").get("blocks", [])
+            blocks = page.get_text("dict", flags=flags).get("blocks", [])
         except Exception:
             return captions
         for block in blocks:
@@ -443,15 +448,18 @@ class PdfVisualGeometryMixin:
 
         rects: list[Any] = []
         try:
-            images = page.get_images(full=True)
+            # get_image_rects(xref) matches placements to xrefs by hashing every
+            # page image, i.e. decoding it: +89 MB for one slide with 3767x3375
+            # background art. get_image_info(xrefs=False) lists placements without
+            # decoding; keeping those whose pixel size belongs to a listed page image
+            # reproduces the same rectangles (verified on the reported 14-page deck).
+            sizes = {(image[2], image[3]) for image in page.get_images(full=True)}
+            placements = page.get_image_info(xrefs=False)
         except Exception:
             return rects
-        for image in images:
-            xref = image[0]
-            try:
-                rects.extend(fitz.Rect(rect) for rect in page.get_image_rects(xref))
-            except Exception:
-                continue
+        for placement in placements:
+            if (placement.get("width"), placement.get("height")) in sizes:
+                rects.append(fitz.Rect(placement["bbox"]))
         return rects
 
     @staticmethod

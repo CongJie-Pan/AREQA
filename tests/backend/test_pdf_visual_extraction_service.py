@@ -165,3 +165,91 @@ def test_pdf_crop_choice_expands_weak_target_strip():
     assert choice.quality_score > 0.7
     assert choice.clip is not None
     assert choice.clip.height > weak_strip.height
+
+
+def make_slide_with_background_art(pages: int = 2) -> bytes:
+    """Slides like the reported deck: a flat 3767x3375 RGBA background image per page.
+
+    The image compresses to a few KB but decodes to ~50 MB, and every page holds
+    its own copy, so decoding it per page is what exhausted the 512 MB instance.
+    """
+    document = fitz.open()
+    for index in range(pages):
+        art = io.BytesIO()
+        Image.new("RGBA", (3767, 3375), (240, 240 - index, 250, 40)).save(art, format="PNG")
+        page = document.new_page(width=1440, height=810)
+        page.insert_image(fitz.Rect(0, 0, 1440, 810), stream=art.getvalue())
+        page.draw_rect(fitz.Rect(200, 200, 900, 600), color=(0, 0, 0), width=2)
+        page.insert_text((200, 640), f"Figure {index + 1}. Mediation model", fontsize=24)
+    pdf_bytes = document.tobytes()
+    document.close()
+    return pdf_bytes
+
+
+def _rss_mb() -> int:
+    with open("/proc/self/status", encoding="ascii") as status:
+        return int(status.read().split("VmRSS:")[1].split()[0]) // 1024
+
+
+def test_caption_search_reads_text_blocks_without_decoding_page_images(monkeypatch):
+    """Caption detection needs text blocks only; image payloads must not be requested."""
+
+    requested_flags = []
+    original_get_text = fitz.Page.get_text
+
+    def spy(page, option="text", *args, **kwargs):
+        if option == "dict":
+            requested_flags.append(kwargs.get("flags"))
+        return original_get_text(page, option, *args, **kwargs)
+
+    monkeypatch.setattr(fitz.Page, "get_text", spy)
+    service = PdfVisualExtractionService(max_candidates=1, max_pages_scanned=1)
+    candidates = service.extract_candidates(pdf_bytes=make_slide_with_background_art(1), filename="deck.pdf")
+
+    assert len(candidates) == 1 and "Figure 1" in candidates[0].caption_hint
+    assert requested_flags, "caption search should read dict text blocks"
+    assert all(flags is not None and not flags & fitz.TEXT_PRESERVE_IMAGES for flags in requested_flags)
+
+
+@pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="needs Linux /proc for RSS")
+def test_extracting_candidates_from_slides_with_background_art_keeps_memory_flat():
+    """Regression: the PDF visual preflight after PDF圖文精讀 OOM-restarted production.
+
+    Locally each such page held about 50 MB before the fix (two pages ~100 MB)
+    and about 10 MB in total after it.
+    """
+    pdf_bytes = make_slide_with_background_art(2)
+    service = PdfVisualExtractionService(max_candidates=2, max_pages_scanned=2)
+    baseline = _rss_mb()
+
+    candidates = service.extract_candidates(pdf_bytes=pdf_bytes, filename="deck.pdf")
+    growth = _rss_mb() - baseline
+
+    assert len(candidates) == 2
+    assert growth < 40, f"RSS grew {growth} MB extracting 2 slides"
+
+
+def test_image_rects_match_xref_lookup_without_decoding_images(monkeypatch):
+    """Image placements come from get_image_info, not the decoding xref lookup."""
+
+    document = fitz.open()
+    page = document.new_page(width=600, height=400)
+    chart, logo = io.BytesIO(), io.BytesIO()
+    Image.new("RGB", (300, 200), (10, 120, 200)).save(chart, format="PNG")
+    Image.new("RGB", (40, 40), (200, 20, 20)).save(logo, format="PNG")
+    logo_xref = page.insert_image(fitz.Rect(10, 10, 50, 50), stream=logo.getvalue())
+    page.insert_image(fitz.Rect(500, 10, 540, 50), xref=logo_xref)  # same image placed twice
+    page.insert_image(fitz.Rect(100, 100, 400, 300), stream=chart.getvalue())
+    expected = sorted(
+        tuple(rect) for image in page.get_images(full=True) for rect in page.get_image_rects(image[0])
+    )
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("get_image_rects decodes every page image")
+
+    monkeypatch.setattr(fitz.Page, "get_image_rects", forbidden)
+    rects = sorted(tuple(rect) for rect in PdfVisualExtractionService._image_rects(page))
+    document.close()
+
+    # The xref lookup repeats a reused image once per resource name; callers dedupe.
+    assert rects == sorted(set(expected)) and len(rects) == 3

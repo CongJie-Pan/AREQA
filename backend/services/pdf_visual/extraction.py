@@ -180,6 +180,12 @@ class PdfVisualExtractionService(PdfVisualGeometryMixin, PdfVisualRenderingMixin
             return ()
         finally:
             document.close()
+            # MuPDF keeps decoded page images in a process-wide store (up to 256 MB)
+            # after rendering; empty it so this turn's slides do not stay resident.
+            from services.memory_diagnostics import release_memory
+
+            fitz.TOOLS.store_shrink(100)
+            release_memory()
 
     @staticmethod
     def _planned_pages(
