@@ -10,6 +10,9 @@ Each test reproduces one bug a learner hit, so it stays fixed:
 3. After the store fix the same deck still died right after the survey: a
    full-page zoom rendered 4400x2475 px at 220 DPI before downscaling, which
    added about 180 MB at peak.
+4. Near the memory limit the read must stop early, not restart the instance.
+5. Heap freed by upload handling was returned only after the survey had
+   rendered every page, and the low-memory check counted it as used.
 
 The regenerate bug ("Read 0 pages as images" on a cached follow-up) is covered
 by ``test_deep_read_integration.test_follow_up_reuses_cached_notes_and_coverage``
@@ -187,3 +190,45 @@ async def test_low_memory_before_deep_read_falls_back_to_normal_path(monkeypatch
 
     assert run is None and client.survey_requests == 0
     assert "reason=low_memory" in caplog.text and "stage=deep_read_started" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_freed_heap_is_handed_back_before_the_survey_renders(monkeypatch, caplog):
+    """Bug 5: freed heap must be returned before the headroom check and the survey.
+
+    Production (2026-12-07 09:02) started deep read at 358 MB RSS and the survey
+    then *lowered* RSS to 297 MB: heap that upload handling had already freed but
+    glibc had not returned. It was counted as used, so the low-memory check passed
+    with about 6 MB to spare, and the first release ran only after every survey
+    page had been rendered.
+    """
+    from types import SimpleNamespace
+
+    from services import memory_diagnostics
+    from services.orchestration.deep_read import DeepReadSource, run_deep_read
+    from tests.backend.agent_harness_fakes import reply
+
+    events: list[str] = []
+    monkeypatch.setattr(memory_diagnostics, "release_memory", lambda: events.append("release"))
+    monkeypatch.setattr(memory_diagnostics, "memory_headroom_bytes",
+                        lambda: events.append("headroom check") or 1024 * 1024 * 1024)
+    original_render = DocumentSession.render
+
+    def render(self, *args, **kwargs):
+        events.append("render")
+        return original_render(self, *args, **kwargs)
+
+    monkeypatch.setattr(DocumentSession, "render", render)
+    caplog.set_level("INFO")
+    settings = SimpleNamespace(document_deep_read_min_headroom_mb=128.0, document_deep_read_max_pages=80,
+                               document_deep_read_model="m", document_deep_read_budget_seconds=30.0,
+                               document_deep_read_max_steps=3, document_deep_read_max_images=4)
+    client = SurveyAwareClient([reply("## Reading notes\n- p.1: from the survey")])
+
+    run = await run_deep_read(client, conversation_id="conv", last_user_msg="q",
+                              source=DeepReadSource("x.pdf", _text_deck(2)), settings=settings)
+
+    assert run is not None and client.survey_requests == 1
+    assert events[:2] == ["release", "headroom check"], events
+    assert events.index("release") < events.index("render")
+    assert "stage=deep_read_memory_released" in caplog.text

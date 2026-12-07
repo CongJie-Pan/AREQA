@@ -250,11 +250,17 @@ async def run_deep_read(
     from services.agent_harness.loop import HarnessError
     from services.agent_harness.skills.visual_pdf_read import run_visual_pdf_read
     from services.agent_harness.tools.document import DocumentSession
-    from services.memory_diagnostics import log_memory_snapshot, memory_headroom_bytes
+    from services.memory_diagnostics import log_memory_snapshot, memory_headroom_bytes, release_memory
 
     started = time.monotonic()
     min_headroom = int(float(getattr(settings, "document_deep_read_min_headroom_mb", 0)) * 1024 * 1024)
     log_memory_snapshot("deep_read_started", conversation_id=conversation_id)
+    # Upload parsing, text extraction and the policy calls leave freed heap in
+    # glibc's per-thread arenas (production: RSS fell 358 -> 297 MB at the survey's
+    # first release). Return it before the headroom check, which otherwise counts
+    # it as used (that turn passed with ~6 MB to spare), and before any page renders.
+    release_memory()
+    log_memory_snapshot("deep_read_memory_released", conversation_id=conversation_id)
     headroom = memory_headroom_bytes()
     if min_headroom and headroom is not None and headroom < min_headroom:
         logger.warning("deep_read.fallback conversation_id=%s reason=low_memory headroom_mb=%s",

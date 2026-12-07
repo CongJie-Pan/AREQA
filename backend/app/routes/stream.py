@@ -324,6 +324,8 @@ async def _prepare_stream(request, chat_req, uploads, current_user_id, tutor_pro
         if processed_attachments:
             # Per-document extraction is CPU-bound (~2 s for three decks); keep it off the event loop.
             documents = await asyncio.to_thread(extract_documents, processed_attachments)
+            log_memory_snapshot("documents_extracted", conversation_id=chat_req.conversation_id,
+                                request_id=safe_request_id)
         material = material_from_documents(documents) if processed_attachments else extract_pasted_material(
             next((item.get("content", "") for item in reversed(chat_req.messages) if item.get("role") == "user"), "")
         )
