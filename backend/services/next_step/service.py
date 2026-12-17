@@ -1,7 +1,7 @@
 """Per-conversation next-step action state in Redis.
 
-This is short-lived UI state, not memory: a turn counter and at most one staged
-action that expires after 60 seconds. Every entry point fails soft so chat never
+This is short-lived UI state, not memory: a turn counter, how often each
+category was recommended, and at most one staged action that expires. Every entry point fails soft so chat never
 depends on it. Logs carry only labels and counts, never action text, prompts or
 model output.
 """
@@ -13,14 +13,16 @@ import logging
 import time
 from typing import Any
 
-from services.next_step.rules import build_action, category_for_state
+from services.next_step.rules import build_action, category_for_state, is_awaiting_answer
 from services.next_step.topic import find_topic
 
 logger = logging.getLogger(__name__)
 
 KEY_PREFIX = "areqa:next_step"
 STATE_TTL_SECONDS = 7 * 24 * 3600
-PENDING_TTL_SECONDS = 60
+# The action is staged while the answer is still streaming, so this must outlast
+# a long answer. The client only reads within seconds of the answer's end.
+PENDING_TTL_SECONDS = 300
 
 # Process-wide counters so the llm/fallback ratio is visible straight from logs.
 _phrase_counts = {"llm": 0, "fallback": 0}
@@ -80,11 +82,20 @@ async def on_learner_state(
         key = state_key(user_id, conversation_id)
         data = await _load(redis, key)
         turn = int(data.get("turn_seq", 0)) + 1
-        await _save(redis, key, {"turn_seq": turn}, STATE_TTL_SECONDS)
+        shown = data.get("shown") if isinstance(data.get("shown"), dict) else {}
+        category = category_for_state(learner_state)
+        latest_user_text = next(
+            (str(item.get("content") or "") for item in reversed(recent_messages or []) if item.get("role") == "user"),
+            "",
+        )
+        awaiting_answer = is_awaiting_answer(latest_user_text)
+        variant = int(shown.get(category.value, 0)) if category else 0
+        if category and not awaiting_answer:
+            shown = {**shown, category.value: variant + 1}
+        await _save(redis, key, {"turn_seq": turn, "shown": shown}, STATE_TTL_SECONDS)
         # Whatever an earlier turn staged is out of date now.
         await redis.delete(pending_key(user_id, conversation_id))
 
-        category = category_for_state(learner_state)
         if category is None:
             return
 
@@ -95,18 +106,22 @@ async def on_learner_state(
             redis,
             pending_key(user_id, conversation_id),
             {
-                "suggestion": {**build_action(category, topic), "state": str(learner_state)},
+                "suggestion": {
+                    **build_action(category, topic, variant=variant, awaiting_answer=awaiting_answer),
+                    "state": str(learner_state),
+                },
                 "turn": turn,
                 "staged_at": time.time(),
             },
             PENDING_TTL_SECONDS,
         )
         logger.info(
-            "next_step.proposed conversation_id=%s state=%s category=%s "
+            "next_step.proposed conversation_id=%s state=%s category=%s variant=%s "
             "phrased=%s fallback_reason=%s trigger_proactive=%s phrased_llm_total=%s phrased_fallback_total=%s",
             conversation_id,
             learner_state,
             category.value,
+            "hint" if awaiting_answer else variant % 3,
             phrased,
             fallback_reason or "none",
             bool(trigger_proactive),
@@ -129,8 +144,8 @@ async def get_suggestion(
 ) -> dict[str, Any] | None:
     """Hand out the staged action once, or None. Never raises.
 
-    ``max_age_seconds`` is how long ago the caller's answer finished. An action
-    staged before that belongs to the previous turn and is dropped.
+    ``max_age_seconds`` is how long ago the caller's turn started. An action staged
+    before that belongs to the previous turn and is dropped.
     """
     if not _enabled() or not user_id or not conversation_id:
         return None

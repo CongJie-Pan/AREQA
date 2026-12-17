@@ -101,10 +101,7 @@ async def complete_answer(service, *, user_id, conversation_id, last_user_msg, m
             conversation_id=conversation_id,
             run_id=run_context.run_id,
             messages=messages,
-            model=settings.model_policy_classifier,
-            client=service.client,
             reflection_fallback=push_reflection_observation,
-            evaluation_fallback=service.evaluate_state,
         )
         logger.info(
             "orchestration.post_turn_queued run_id=%s conversation_id=%s",

@@ -2149,6 +2149,45 @@ async def test_non_visual_pdf_turn_skips_blocking_page_rendering(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("isolated", [False, True])
+async def test_learner_evaluation_runs_while_the_answer_streams(
+    mock_router, mock_rag, mock_client, isolated
+):
+    """2026-12-17: the next-step action appeared 4-5 s late because EDF waited for the whole turn."""
+    service = OrchestrationService(mock_router, mock_rag, None, mock_client)
+    no_durable_jobs = MagicMock()
+    no_durable_jobs.schedule = AsyncMock(return_value=None)
+    evaluated = asyncio.Event()
+    evaluated_mid_stream = []
+
+    async def evaluate(*_args, **_kwargs):
+        evaluated.set()
+
+    async def llm_stream(*args, **kwargs):
+        for _ in range(20):
+            await asyncio.sleep(0)
+        evaluated_mid_stream.append(evaluated.is_set())
+        yield 'event: accumulator\ndata: {"accumulator":"answer"}\n\n'
+
+    service._node_llm_stream = llm_stream
+    with patch("services.memory.store.service.get_global_store", return_value=MagicMock()), \
+         patch("job_store.get_agent_job_store", return_value=no_durable_jobs), \
+         patch("services.memory.gum.runtime.push_reflection_observation", new_callable=AsyncMock), \
+         patch("backend.services.orchestration_service.async_evaluate_and_update_state", side_effect=evaluate) as edf, \
+         patch("backend.services.orchestration_service.classify_dialogue_policy", new_callable=AsyncMock, return_value="NORMAL"), \
+         patch.object(service, "_node_prompt_assembly", new_callable=AsyncMock, return_value=[]):
+        _ = [event async for event in service.execute(
+            [{"role": "user", "content": "請解釋 dependency injection"}],
+            "early-edf-conv", False, False, False, 100, 0.7, 0.9, 1.0,
+            MagicMock(), "u1", isolated_context=isolated,
+        )]
+        await asyncio.gather(*tuple(service.post_turn_service._background_tasks))
+
+    assert evaluated_mid_stream == [not isolated]
+    assert edf.call_count == (0 if isolated else 1)
+
+
+@pytest.mark.asyncio
 async def test_durable_jobs_suppress_in_process_edf_and_reflection_tasks(
     mock_router, mock_rag, mock_suggestion, mock_client
 ):

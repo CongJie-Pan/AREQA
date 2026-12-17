@@ -1,6 +1,7 @@
 """Dispatch non-critical background work after a conversation turn.
 
 This service owns durable reflection/EDF job dispatch and suggestion creation.
+The EDF evaluation is queued earlier, while the answer is being generated.
 It intentionally has no profile-memory persistence dependency; user evidence
 must enter durable memory through ``MemoryIngestionService`` before this stage.
 """
@@ -30,11 +31,31 @@ class PostTurnService:
         **dispatch_kwargs: Any,
     ) -> asyncio.Task:
         """Queue bounded post-turn dispatch without delaying stream completion."""
+        return self._queue(self.dispatch_post_turn_work, timeout_seconds, dispatch_kwargs)
 
+    def queue_learner_evaluation(
+        self,
+        *,
+        timeout_seconds: float = 2.0,
+        **dispatch_kwargs: Any,
+    ) -> asyncio.Task:
+        """Queue the EDF evaluation while the answer is being generated.
+
+        It reads only the request messages, never the new answer, so running it
+        early gives the same result and has the next-step action ready in time.
+        """
+        return self._queue(self.dispatch_learner_evaluation, timeout_seconds, dispatch_kwargs)
+
+    def _queue(
+        self,
+        dispatch: Callable[..., Awaitable[None]],
+        timeout_seconds: float,
+        dispatch_kwargs: Dict[str, Any],
+    ) -> asyncio.Task:
         async def runner() -> None:
             try:
                 await asyncio.wait_for(
-                    self.dispatch_post_turn_work(**dispatch_kwargs),
+                    dispatch(**dispatch_kwargs),
                     timeout=timeout_seconds,
                 )
             except (TimeoutError, asyncio.TimeoutError):
@@ -72,12 +93,9 @@ class PostTurnService:
         conversation_id: str,
         run_id: str,
         messages: List[Dict[str, str]],
-        model: str,
-        client: Any,
         reflection_fallback: Callable[..., Awaitable[Any]],
-        evaluation_fallback: Callable[..., Awaitable[Any]],
     ) -> None:
-        """Persist reflection and learner-state jobs with in-process fallback.
+        """Persist the reflection job with in-process fallback.
 
         Background failures are logged and contained because they must not
         invalidate an otherwise completed response stream.
@@ -93,7 +111,6 @@ class PostTurnService:
 
         job_store = get_agent_job_store()
         reflection_job = None
-        evaluation_job = None
         try:
             reflection_job = await job_store.schedule(
                 job_type="reflection_observation",
@@ -120,7 +137,33 @@ class PostTurnService:
                 )
             )
 
+        logger.info(
+            "orchestration.post_turn_dispatched run_id=%s conversation_id=%s reflection_durable=%s",
+            run_id,
+            conversation_id,
+            reflection_job is not None,
+        )
+
+    async def dispatch_learner_evaluation(
+        self,
+        *,
+        user_id: str,
+        conversation_id: str,
+        run_id: str,
+        messages: List[Dict[str, str]],
+        model: str,
+        client: Any,
+        evaluation_fallback: Callable[..., Awaitable[Any]],
+    ) -> None:
+        """Persist the learner-state job with in-process fallback; failures are contained."""
+        from job_store import get_agent_job_store
+
         recent_messages = messages[-10:]
+        if not any(item.get("role") == "user" and item.get("content") for item in recent_messages):
+            return
+
+        job_store = get_agent_job_store()
+        evaluation_job = None
         try:
             evaluation_job = await job_store.schedule(
                 job_type="edf_evaluation",
@@ -152,10 +195,9 @@ class PostTurnService:
                 )
             )
         logger.info(
-            "orchestration.post_turn_dispatched run_id=%s conversation_id=%s reflection_durable=%s evaluation_durable=%s",
+            "orchestration.evaluation_dispatched run_id=%s conversation_id=%s evaluation_durable=%s",
             run_id,
             conversation_id,
-            reflection_job is not None,
             evaluation_job is not None,
         )
 

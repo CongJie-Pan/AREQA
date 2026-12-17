@@ -43,7 +43,7 @@ const useStyles = createStyles(({ token, css }) => ({
       box-shadow: ${token.boxShadowTertiary};
     }
   `,
-  /* The action arrives late and pushes the questions down; ignore clicks until they settle. */
+  /* The action can arrive late and push the questions down; ignore clicks until they settle. */
   settling: css`
     @keyframes nextStepSettle {
       0%, 99% { pointer-events: none; }
@@ -66,14 +66,19 @@ const useStyles = createStyles(({ token, css }) => ({
   /* box-shadow instead of scale, so the ring never adds scrollable width. */
   ripple: css`
     @keyframes nextStepRipple {
-      from { box-shadow: 0 0 0 0 ${token.colorPrimary}; opacity: 0.7; }
-      to { box-shadow: 0 0 0 14px ${token.colorPrimary}; opacity: 0; }
+      from { box-shadow: 0 0 0 0 ${token.colorPrimary}; opacity: 0.9; }
+      to { box-shadow: 0 0 0 18px ${token.colorPrimary}; opacity: 0; }
+    }
+    @keyframes nextStepGlow {
+      from, 60% { box-shadow: 0 0 0 4px ${token.colorPrimary}; opacity: 0.6; }
+      to { box-shadow: 0 0 0 4px ${token.colorPrimary}; opacity: 0; }
     }
     &::after {
-      animation: nextStepRipple 1.1s ease-out;
+      animation: nextStepRipple 1.2s ease-out 3;
     }
+    /* No movement, but the recommendation is still pointed out. */
     @media (prefers-reduced-motion: reduce) {
-      &::after { animation: none; }
+      &::after { animation: nextStepGlow 2.5s linear; }
     }
   `,
   action: {
@@ -95,13 +100,16 @@ const useStyles = createStyles(({ token, css }) => ({
   },
 }));
 
+/** Time in view before the ring plays: entrance animations are done and the answer text has stopped moving it. */
+const RING_DWELL_MS = 700;
+
 interface RecommendedActionProps {
   action: NextStepAction;
   onSelect: () => void;
   disabled: boolean;
 }
 
-/** The recommended action; a ring spreads outward once, the first time it is scrolled into view. */
+/** The recommended action; rings spread outward the first time it stays in view. */
 const RecommendedAction: React.FC<RecommendedActionProps> = ({ action, onSelect, disabled }) => {
   const { styles, cx } = useStyles();
   const { t } = useUserPreferences();
@@ -111,13 +119,20 @@ const RecommendedAction: React.FC<RecommendedActionProps> = ({ action, onSelect,
   useEffect(() => {
     const element = ref.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
+    let timer: number | undefined;
     const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      setSeen(true);
-      observer.disconnect();
+      window.clearTimeout(timer);
+      if (!entries[entries.length - 1].isIntersecting) return;
+      timer = window.setTimeout(() => {
+        setSeen(true);
+        observer.disconnect();
+      }, RING_DWELL_MS);
     }, { threshold: 0.9 });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, []);
 
   return (
@@ -142,7 +157,7 @@ const RecommendedAction: React.FC<RecommendedActionProps> = ({ action, onSelect,
 interface SuggestedQuestionsProps {
   suggestions: string[];
   onSelect: (question: string) => void;
-  /** Learning action recommended from the learner state; listed first. It arrives a few seconds after the questions. */
+  /** Learning action recommended from the learner state; listed first. It may arrive before or after the questions. */
   action?: NextStepAction | null;
   /** Called before the action's message is sent through `onSelect`. */
   onActionSelect?: () => void;

@@ -61,7 +61,7 @@ test('@smoke the action joins the suggested questions and choosing it sends its 
   const action = page.getByTestId('next-step-action');
   const highlight = page.getByTestId('next-step-highlight');
   await expect(action).toBeAttached({ timeout: 15_000 });
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1_000);
   await expect(highlight).toHaveAttribute('data-seen', 'false');
   await expect(action).toContainText('推薦');
   await expect(rows(page)).toHaveText([new RegExp(ACTION.text), ...QUESTIONS]);
@@ -72,7 +72,7 @@ test('@smoke the action joins the suggested questions and choosing it sends its 
   expect(await highlight.evaluate((el) => getComputedStyle(el, '::after').animationName)).toContain('nextStepRipple');
   await page.waitForTimeout(350);
   await page.screenshot({ path: '/tmp/areqa-next-step-playwright/ring.png' });
-  await page.waitForTimeout(1_200);
+  await page.waitForTimeout(3_600);
   // It plays once: nothing is left running, and scrolling back does not restart it.
   await scrollTo(false);
   await scrollTo(true);
@@ -105,11 +105,35 @@ test('@smoke a suggested question still sends itself and records no adoption on 
   expect(feedback).toHaveLength(0);
 });
 
+test('@smoke the rings are visible when the action arrives already in view', async ({ page }) => {
+  await mockBackend(page);
+  await page.goto('/');
+  await send(page, '我想自己試試看');
+  const highlight = page.getByTestId('next-step-highlight');
+  // Ready when the answer ends, not seconds later.
+  await expect(highlight).toBeVisible({ timeout: 4_000 });
+  await expect(highlight).toHaveAttribute('data-seen', 'true');
+  // Nothing clips the ring by the time it plays.
+  expect(await highlight.evaluate((el) => getComputedStyle(el.parentElement!).overflow)).toBe('visible');
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: '/tmp/areqa-next-step-playwright/ring-arrival.png' });
+});
+
+test('@smoke reduced motion still points the action out without movement', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockBackend(page);
+  await page.goto('/');
+  await send(page, '我想自己試試看');
+  const highlight = page.getByTestId('next-step-highlight');
+  await expect(highlight).toHaveAttribute('data-seen', 'true', { timeout: 10_000 });
+  expect(await highlight.evaluate((el) => getComputedStyle(el, '::after').animationName)).toContain('nextStepGlow');
+});
+
 test('@smoke with no recommended action only the questions are listed', async ({ page }) => {
   const { nextStepReads } = await mockBackend(page, null);
   await page.goto('/');
   await send(page, '你好');
-  await expect.poll(() => nextStepReads.length, { timeout: 20_000 }).toBe(2);
+  await expect.poll(() => nextStepReads.length, { timeout: 20_000 }).toBe(4);
   await expect(rows(page)).toHaveText(QUESTIONS);
   await expect(page.getByTestId('next-step-action')).toHaveCount(0);
 });

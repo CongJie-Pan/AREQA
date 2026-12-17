@@ -29,12 +29,12 @@ async def test_flag_off_returns_null(client):
 
 
 @pytest.mark.asyncio
-async def test_read_passes_the_answer_age(client):
+async def test_read_passes_the_turn_age(client):
     get = AsyncMock(return_value=ACTION)
     with patch.object(next_step, "get_suggestion", get):
         async with client as c:
             ok = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "max_age": "5.2"})
-            bad = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "max_age": "61"})
+            bad = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "max_age": "301"})
     assert ok.json() == {"suggestion": ACTION}
     assert bad.status_code == 422
     get.assert_awaited_once_with("u1", "c1", max_age_seconds=5.2)

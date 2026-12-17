@@ -90,7 +90,8 @@ describe('SuggestedQuestions', () => {
       expect(onSelect).toHaveBeenLastCalledWith('出一題練習題給我');
     });
 
-    it('plays the ring once, only after it is scrolled into view', () => {
+    it('plays the rings once, only after it has stayed in view', () => {
+      vi.useFakeTimers();
       let notify: (entries: Array<{ isIntersecting: boolean }>) => void = () => {};
       const disconnect = vi.fn();
       vi.stubGlobal('IntersectionObserver', class {
@@ -100,12 +101,18 @@ describe('SuggestedQuestions', () => {
       });
       render(<SuggestedQuestions suggestions={mockSuggestions} onSelect={vi.fn()} action={action} />);
       const highlight = screen.getByTestId('next-step-highlight');
+      const wait = () => act(() => { vi.advanceTimersByTime(2_000); });
+      // Passing through the viewport is not enough.
+      act(() => notify([{ isIntersecting: true }]));
       act(() => notify([{ isIntersecting: false }]));
+      wait();
       expect(highlight).toHaveAttribute('data-seen', 'false');
       act(() => notify([{ isIntersecting: true }]));
+      wait();
       expect(highlight).toHaveAttribute('data-seen', 'true');
       expect(disconnect).toHaveBeenCalledTimes(1);
       vi.unstubAllGlobals();
+      vi.useRealTimers();
     });
 
     it('still appears when no questions were generated', () => {

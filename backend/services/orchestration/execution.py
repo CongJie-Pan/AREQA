@@ -416,6 +416,14 @@ class OrchestrationExecutionMixin:
             run_context.run_id,
         )
 
+        # This turn's context is already assembled, so the new learner state only affects later turns.
+        if last_user_msg and self.client and not isolated_context:
+            self.post_turn_service.queue_learner_evaluation(
+                user_id=user_id, conversation_id=conversation_id, run_id=run_context.run_id,
+                messages=messages, model=settings.model_policy_classifier, client=self.client,
+                evaluation_fallback=self.evaluate_state,
+            )
+
         # Node 6: Main LLM Stream
         answer_content_accumulator = ""
         planned_image_slots: list[dict[str, Any]] = []

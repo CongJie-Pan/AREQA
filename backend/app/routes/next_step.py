@@ -43,7 +43,7 @@ class NextStepFeedbackRequest(BaseModel):
 @router.get("/api/v1/next-step")
 async def get_next_step(
     conversation_id: str = Query(...),
-    max_age: float = Query(60, ge=0, le=60, description="Seconds since the answer finished"),
+    max_age: float = Query(300, ge=0, le=300, description="Seconds since the turn started"),
     current_user_id: str = Depends(get_current_user),
 ):
     _validate_conversation_id(conversation_id)

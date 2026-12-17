@@ -270,6 +270,8 @@ async def test_regression_execute_carries_request_scoped_retrieval_to_real_strea
     service.context_service.memory_policy = SimpleNamespace(evaluate=lambda _: SimpleNamespace(allow_long_term_query=False))
     service.turn_intake_service.process = AsyncMock()
     service.classify_dialogue_policy = AsyncMock(return_value=default_response_policy())
+    # The learner evaluation shares this client and runs alongside the answer.
+    service.evaluate_state = AsyncMock()
 
     async def search(_query, _conversation_id, messages, run_state, **kwargs):
         run_state.context_prompt = prefix

@@ -20,9 +20,9 @@ export interface NextStepAction {
 }
 
 const CATEGORIES = new Set<unknown>(['SWITCH_APPROACH', 'TRY_YOURSELF', 'MOVE_FORWARD']);
-/** Slack for the gap between the stream's last event and the browser noticing it. */
+/** Slack for clock rounding around the start of the turn. */
 const AGE_SLACK_SECONDS = 1;
-const MAX_AGE_SECONDS = 60;
+const MAX_AGE_SECONDS = 300;
 
 function normalizeAction(payload: unknown): NextStepAction | null {
   const raw = (payload as { suggestion?: Partial<NextStepAction> | null } | null)?.suggestion;
@@ -32,10 +32,10 @@ function normalizeAction(payload: unknown): NextStepAction | null {
   return { category: category as NextStepCategory, text, message, state: typeof state === 'string' ? state : '' };
 }
 
-/** `secondsSinceAnswer` lets the backend drop an action staged for an earlier answer. */
-export async function fetchNextStep(conversationId: string, secondsSinceAnswer: number): Promise<NextStepAction | null> {
+/** `secondsSinceTurnStart` lets the backend drop an action staged for an earlier answer. */
+export async function fetchNextStep(conversationId: string, secondsSinceTurnStart: number): Promise<NextStepAction | null> {
   try {
-    const maxAge = Math.min(MAX_AGE_SECONDS, secondsSinceAnswer + AGE_SLACK_SECONDS);
+    const maxAge = Math.min(MAX_AGE_SECONDS, secondsSinceTurnStart + AGE_SLACK_SECONDS);
     const params = new URLSearchParams({ conversation_id: conversationId, max_age: maxAge.toFixed(1) });
     const response = await authenticatedFetch(`${BACKEND_URL}/api/v1/next-step?${params.toString()}`, {
       cache: 'no-store',

@@ -67,10 +67,24 @@ async def test_staged_action_is_handed_out_once(redis):
 
 
 @pytest.mark.asyncio
-async def test_action_returns_every_turn_even_when_the_state_stays_the_same(redis):
-    for _ in range(3):
-        await _turn("TINKERING")
-        assert await _read()
+async def test_same_state_gives_a_different_action_every_turn(redis):
+    texts = []
+    for state in ("TINKERING", "CHITCHAT", "TINKERING", "TINKERING"):
+        await _turn(state)
+        action = await _read()
+        if action:
+            texts.append(action["text"])
+    assert len(texts) == len(set(texts)) == 3
+
+
+@pytest.mark.asyncio
+async def test_after_choosing_practice_the_next_action_is_a_hint(redis):
+    await _turn("TINKERING")
+    chosen = (await _read())["message"]
+    await next_step.on_learner_state(
+        "u1", "c1", "TINKERING", recent_messages=[{"role": "user", "content": chosen}]
+    )
+    assert "提示" in (await _read())["text"]
 
 
 @pytest.mark.asyncio
@@ -84,13 +98,13 @@ async def test_topic_reaches_the_action(redis):
 @pytest.mark.asyncio
 async def test_expired_action_is_discarded(redis):
     await _turn("GIVING_UP")
-    with patch.object(next_step.time, "time", return_value=time.time() + 61):
+    with patch.object(next_step.time, "time", return_value=time.time() + next_step.PENDING_TTL_SECONDS + 1):
         assert await _read() is None
     assert next_step.pending_key("u1", "c1") not in redis.data
 
 
 @pytest.mark.asyncio
-async def test_action_staged_before_the_current_answer_finished_is_discarded(redis):
+async def test_action_staged_before_the_current_turn_started_is_discarded(redis):
     """The learner sent a new message before the previous turn's action was read."""
     await _turn("GIVING_UP")
     with patch.object(next_step.time, "time", return_value=time.time() + 25):

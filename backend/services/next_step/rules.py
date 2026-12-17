@@ -7,6 +7,7 @@ chooses or changes the action.
 
 from __future__ import annotations
 
+import re
 from enum import Enum
 
 
@@ -23,49 +24,59 @@ _STATE_TO_CATEGORY = {
     "MASTERY": NextStepCategory.MOVE_FORWARD,
 }
 
-# Button label and the message it sends, without and with a topic. Each message
-# carries exactly one intent so the existing teaching-policy classifier can
-# route it to a single learning mode.
-FALLBACK_COPY: dict[NextStepCategory, dict[str, str]] = {
-    NextStepCategory.SWITCH_APPROACH: {
-        "text": "換個方式，用更基礎的例子重講一次",
-        "message": "可以用更基礎的例子，重新講一次剛剛這個概念嗎？",
-    },
-    NextStepCategory.TRY_YOURSELF: {
-        "text": "自己試一題練習",
-        "message": "出一題剛剛這個概念的練習題給我，先不要給答案。",
-    },
-    NextStepCategory.MOVE_FORWARD: {
-        "text": "做一題檢核，確認這部分真的懂了",
-        "message": "出一題檢核題，確認我真的懂了這部分。",
-    },
+# (button label, message it sends). ``{topic}`` becomes 「topic」, or a generic
+# phrase when there is none. Variants of one category rotate so a learner who
+# stays in the same state is not shown the same sentence after every answer.
+# Each message carries exactly one intent so the existing teaching-policy
+# classifier can route it to a single learning mode.
+_VARIANTS: dict[NextStepCategory, tuple[tuple[str, str], ...]] = {
+    NextStepCategory.SWITCH_APPROACH: (
+        ("換個方式，用更基礎的例子重講{topic}", "可以用更基礎的例子，重新講一次{topic}嗎？"),
+        ("用生活中的比喻來理解{topic}", "請用一個生活中的比喻說明{topic}。"),
+        ("把{topic}拆成小步驟慢慢看", "請把{topic}拆成小步驟，先只講第一步。"),
+    ),
+    NextStepCategory.TRY_YOURSELF: (
+        ("自己試一題{topic}的練習", "出一題{topic}的練習題給我，先不要給答案。"),
+        ("用自己的話解釋{topic}", "我想用自己的話解釋{topic}，請先問我一個引導問題。"),
+        ("看一個實際情境，判斷怎麼用{topic}", "給我一個會用到{topic}的實際情境，讓我自己判斷，先不要給答案。"),
+    ),
+    NextStepCategory.MOVE_FORWARD: (
+        ("做一題檢核，確認真的懂了{topic}", "出一題檢核題，確認我真的懂了{topic}。"),
+        ("找出關於{topic}的錯誤說法", "給我一個關於{topic}的常見錯誤說法，讓我找出哪裡錯了。"),
+        ("挑戰一題更難的{topic}應用", "出一題比較難的{topic}應用題給我，先不要給答案。"),
+    ),
 }
-TOPIC_COPY: dict[NextStepCategory, dict[str, str]] = {
-    NextStepCategory.SWITCH_APPROACH: {
-        "text": "換個方式，用更基礎的例子重講「{topic}」",
-        "message": "可以用更基礎的例子，重新講一次「{topic}」嗎？",
-    },
-    NextStepCategory.TRY_YOURSELF: {
-        "text": "自己試一題「{topic}」的練習",
-        "message": "出一題「{topic}」的練習題給我，先不要給答案。",
-    },
-    NextStepCategory.MOVE_FORWARD: {
-        "text": "做一題檢核，確認真的懂了「{topic}」",
-        "message": "出一題檢核題，確認我真的懂了「{topic}」。",
-    },
-}
+_GENERIC_TOPIC = "剛剛這個概念"
+# The answer to a practice or check message is a question waiting for the
+# learner, so recommending yet another question would not make sense.
+HINT_ACTION = ("先自己想想看，卡住就拿一個提示", "請針對剛剛那一題給我一個提示，先不要給答案。")
+_QUESTION_MESSAGES = tuple(
+    re.compile(re.escape(message).replace(re.escape("{topic}"), ".+"))
+    for category in (NextStepCategory.TRY_YOURSELF, NextStepCategory.MOVE_FORWARD)
+    for _label, message in _VARIANTS[category]
+)
 
 
 def category_for_state(state: str | None) -> NextStepCategory | None:
     return _STATE_TO_CATEGORY.get(str(state or "").upper())
 
 
-def build_action(category: NextStepCategory, topic: str = "") -> dict[str, str]:
+def is_awaiting_answer(latest_user_text: str) -> bool:
+    """True when the learner's latest message was one of our practice or check actions."""
+    text = latest_user_text.strip()
+    return any(pattern.fullmatch(text) for pattern in _QUESTION_MESSAGES)
+
+
+def build_action(
+    category: NextStepCategory, topic: str = "", *, variant: int = 0, awaiting_answer: bool = False
+) -> dict[str, str]:
     """Return the action's label and message, naming the topic when there is one."""
-    copy = (TOPIC_COPY if topic else FALLBACK_COPY)[category]
+    variants = _VARIANTS[category]
+    text, message = HINT_ACTION if awaiting_answer else variants[variant % len(variants)]
+    phrase = f"「{topic}」" if topic else _GENERIC_TOPIC
     # str.replace, not str.format: the topic is learner text and may contain braces.
     return {
         "category": category.value,
-        "text": copy["text"].replace("{topic}", topic),
-        "message": copy["message"].replace("{topic}", topic),
+        "text": text.replace("{topic}", phrase),
+        "message": message.replace("{topic}", phrase),
     }

@@ -17,8 +17,9 @@ const action: NextStepAction = {
   state: 'TINKERING',
 };
 
-async function finishTurn(waitMs = NEXT_STEP_REFRESH_DELAYS_MS[1]) {
+async function finishTurn(waitMs = NEXT_STEP_REFRESH_DELAYS_MS[1], streamMs = 0) {
   act(() => useChatStore.setState({ isStreaming: true }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(streamMs); });
   act(() => useChatStore.setState({ isStreaming: false }));
   await act(async () => { await vi.advanceTimersByTimeAsync(waitMs); });
 }
@@ -35,15 +36,15 @@ describe('useNextStep', () => {
     vi.useRealTimers();
   });
 
-  it('loads the action after every answer, reading once per answer when it is ready', async () => {
+  it('loads the action as soon as each answer ends, and passes the age of the turn', async () => {
     const { result } = renderHook(() => useNextStep('conv-1', true));
     expect(fetchNextStep).not.toHaveBeenCalled();
     for (let turn = 1; turn <= 2; turn += 1) {
-      await finishTurn();
+      await finishTurn(0, 20_000);
       expect(result.current.action).toEqual(action);
       expect(fetchNextStep).toHaveBeenCalledTimes(turn);
     }
-    expect(fetchNextStep).toHaveBeenLastCalledWith('conv-1', NEXT_STEP_REFRESH_DELAYS_MS[0] / 1000);
+    expect(fetchNextStep).toHaveBeenLastCalledWith('conv-1', 20);
   });
 
   it('reads again on the second delay when nothing is staged yet', async () => {

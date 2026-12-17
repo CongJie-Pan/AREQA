@@ -22,8 +22,8 @@ describe('nextStep service', () => {
 
   it('never asks for more than the backend allows (a throttled background tab)', async () => {
     vi.mocked(authenticatedFetch).mockResolvedValue(ok({ suggestion: null }));
-    await fetchNextStep('conv-1', 300);
-    expect(String(vi.mocked(authenticatedFetch).mock.calls[0][0])).toContain('max_age=60.0');
+    await fetchNextStep('conv-1', 900);
+    expect(String(vi.mocked(authenticatedFetch).mock.calls[0][0])).toContain('max_age=300.0');
   });
 
   it.each([
