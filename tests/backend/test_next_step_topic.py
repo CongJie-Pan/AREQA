@@ -45,3 +45,13 @@ async def test_failures_fall_back():
     assert await find_topic(_client(exc=RuntimeError("boom")), "m", MESSAGES) == ("", "llm_error")
     assert await find_topic(None, "m", MESSAGES) == ("", "no_client")
     assert await find_topic(_client("x"), "m", []) == ("", "no_context")
+
+
+@pytest.mark.asyncio
+async def test_recent_topics_reach_the_prompt_only_when_there_are_any():
+    client = _client("退化假說")
+    await find_topic(client, "m", MESSAGES)
+    await find_topic(client, "m", MESSAGES, ["病毒"])
+    first, second = (call.kwargs["messages"][0]["content"] for call in client.chat.completions.create.await_args_list)
+    assert "最近已經推薦過" not in first
+    assert "最近已經推薦過：病毒。" in second

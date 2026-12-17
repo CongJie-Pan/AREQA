@@ -78,6 +78,37 @@ async def test_same_state_gives_a_different_action_every_turn(redis):
 
 
 @pytest.mark.asyncio
+async def test_new_conversation_continues_the_rotation(redis):
+    """2026-12-17: every conversation started over with the same practice sentence."""
+    texts = []
+    for conversation in ("c1", "c2", "c3"):
+        await _turn("TINKERING", conversation)
+        texts.append((await _read(conversation))["text"])
+    assert len(set(texts)) == 3
+
+
+@pytest.mark.asyncio
+async def test_conversation_from_before_the_rotation_skips_the_sentence_it_already_showed(redis):
+    await _turn("TINKERING", "new")
+    first = (await _read("new"))["text"]
+    redis.data.clear()
+    redis.data[next_step.state_key("u1", "c1")] = json.dumps({"turn_seq": 5})
+    await _turn("TINKERING")
+    assert (await _read())["text"] != first
+
+
+@pytest.mark.asyncio
+async def test_recent_topics_are_passed_on_so_another_concept_is_preferred(redis):
+    find = AsyncMock(side_effect=[(topic, "") for topic in "ABCDE"])
+    with patch.object(next_step, "find_topic", find):
+        for _ in range(5):
+            await _turn("TINKERING")
+    assert [call.args[3] for call in find.await_args_list] == [
+        [], ["A"], ["A", "B"], ["A", "B", "C"], ["B", "C", "D"],
+    ]
+
+
+@pytest.mark.asyncio
 async def test_after_choosing_practice_the_next_action_is_a_hint(redis):
     await _turn("TINKERING")
     chosen = (await _read())["message"]

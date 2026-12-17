@@ -1,7 +1,8 @@
 """Per-conversation next-step action state in Redis.
 
-This is short-lived UI state, not memory: a turn counter, how often each
-category was recommended, and at most one staged action that expires. Every entry point fails soft so chat never
+This is short-lived UI state, not memory: a turn counter, the topics just
+recommended, how often each category was recommended to the learner, and at most
+one staged action that expires. Every entry point fails soft so chat never
 depends on it. Logs carry only labels and counts, never action text, prompts or
 model output.
 """
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 KEY_PREFIX = "areqa:next_step"
 STATE_TTL_SECONDS = 7 * 24 * 3600
+MAX_RECENT_TOPICS = 3
 # The action is staged while the answer is still streaming, so this must outlast
 # a long answer. The client only reads within seconds of the answer's end.
 PENDING_TTL_SECONDS = 300
@@ -35,6 +37,11 @@ def state_key(user_id: str, conversation_id: str) -> str:
 def pending_key(user_id: str, conversation_id: str) -> str:
     """Kept apart from the state key so reading an action never overwrites the turn counter."""
     return f"{state_key(user_id, conversation_id)}:pending"
+
+
+def rotation_key(user_id: str) -> str:
+    """Per learner, so a new conversation does not start over with the same sentence."""
+    return f"{KEY_PREFIX}:{user_id}:_rotation"
 
 
 def _redis():
@@ -82,26 +89,36 @@ async def on_learner_state(
         key = state_key(user_id, conversation_id)
         data = await _load(redis, key)
         turn = int(data.get("turn_seq", 0)) + 1
-        shown = data.get("shown") if isinstance(data.get("shown"), dict) else {}
+        topics = [str(item) for item in data.get("topics") or []][-MAX_RECENT_TOPICS:]
+        seen_topics = set(topics)
         category = category_for_state(learner_state)
         latest_user_text = next(
             (str(item.get("content") or "") for item in reversed(recent_messages or []) if item.get("role") == "user"),
             "",
         )
         awaiting_answer = is_awaiting_answer(latest_user_text)
-        variant = int(shown.get(category.value, 0)) if category else 0
-        if category and not awaiting_answer:
-            shown = {**shown, category.value: variant + 1}
-        await _save(redis, key, {"turn_seq": turn, "shown": shown}, STATE_TTL_SECONDS)
+        await _save(redis, key, {"turn_seq": turn, "topics": topics}, STATE_TTL_SECONDS)
         # Whatever an earlier turn staged is out of date now.
         await redis.delete(pending_key(user_id, conversation_id))
 
         if category is None:
             return
 
-        topic, fallback_reason = await find_topic(client, model, recent_messages)
-        phrased = "llm" if topic else "fallback"
-        _phrase_counts[phrased] += 1
+        rotation = await _load(redis, rotation_key(user_id))
+        # Conversations from before the rotation existed have already shown variant 0.
+        variant = int(rotation.get(category.value, 1 if turn > 1 else 0))
+        if awaiting_answer:
+            topic, fallback_reason = "", ""
+        else:
+            rotation[category.value] = variant + 1
+            await _save(redis, rotation_key(user_id), rotation, STATE_TTL_SECONDS)
+            topic, fallback_reason = await find_topic(client, model, recent_messages, topics)
+            if topic:
+                topics = [*(item for item in topics if item != topic), topic][-MAX_RECENT_TOPICS:]
+                await _save(redis, key, {"turn_seq": turn, "topics": topics}, STATE_TTL_SECONDS)
+        phrased = "hint" if awaiting_answer else "llm" if topic else "fallback"
+        if phrased in _phrase_counts:
+            _phrase_counts[phrased] += 1
         await _save(
             redis,
             pending_key(user_id, conversation_id),
@@ -117,7 +134,7 @@ async def on_learner_state(
         )
         logger.info(
             "next_step.proposed conversation_id=%s state=%s category=%s variant=%s "
-            "phrased=%s fallback_reason=%s trigger_proactive=%s phrased_llm_total=%s phrased_fallback_total=%s",
+            "phrased=%s fallback_reason=%s trigger_proactive=%s topic_is_new=%s phrased_llm_total=%s phrased_fallback_total=%s",
             conversation_id,
             learner_state,
             category.value,
@@ -125,6 +142,7 @@ async def on_learner_state(
             phrased,
             fallback_reason or "none",
             bool(trigger_proactive),
+            bool(topic) and topic not in seen_topics,
             _phrase_counts["llm"],
             _phrase_counts["fallback"],
         )
