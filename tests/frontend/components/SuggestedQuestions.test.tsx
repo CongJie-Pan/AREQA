@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render as renderWithProviders, screen, fireEvent } from '@testing-library/react';
+import { render as renderWithProviders, screen, fireEvent, act } from '@testing-library/react';
 import { SuggestedQuestions } from '@/components/SuggestedQuestions';
 import { UserPreferencesProvider } from '@/contexts/UserPreferencesContext';
 import React from 'react';
@@ -72,11 +72,11 @@ describe('SuggestedQuestions', () => {
   describe('recommended learning action', () => {
     const action = { category: 'TRY_YOURSELF' as const, text: '自己試一題', message: '出一題練習題給我', state: 'TINKERING' };
 
-    it('is listed after the questions, so its late arrival does not move them', () => {
+    it('is listed before the questions', () => {
       render(<SuggestedQuestions suggestions={mockSuggestions} onSelect={vi.fn()} action={action} />);
       const buttons = Array.from(document.querySelectorAll('button')).map((button) => button.textContent);
-      expect(buttons.slice(0, 3)).toEqual(mockSuggestions);
-      expect(buttons[3]).toContain('自己試一題');
+      expect(buttons[0]).toContain('自己試一題');
+      expect(buttons.slice(1)).toEqual(mockSuggestions);
     });
 
     it('sends its message, not its label, and reports the adoption once', () => {
@@ -88,6 +88,24 @@ describe('SuggestedQuestions', () => {
       fireEvent.click(screen.getByText('自己試一題'));
       expect(onActionSelect).toHaveBeenCalledTimes(1);
       expect(onSelect).toHaveBeenLastCalledWith('出一題練習題給我');
+    });
+
+    it('plays the ring once, only after it is scrolled into view', () => {
+      let notify: (entries: Array<{ isIntersecting: boolean }>) => void = () => {};
+      const disconnect = vi.fn();
+      vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback: typeof notify) { notify = callback; }
+        observe() {}
+        disconnect = disconnect;
+      });
+      render(<SuggestedQuestions suggestions={mockSuggestions} onSelect={vi.fn()} action={action} />);
+      const highlight = screen.getByTestId('next-step-highlight');
+      act(() => notify([{ isIntersecting: false }]));
+      expect(highlight).toHaveAttribute('data-seen', 'false');
+      act(() => notify([{ isIntersecting: true }]));
+      expect(highlight).toHaveAttribute('data-seen', 'true');
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
     });
 
     it('still appears when no questions were generated', () => {

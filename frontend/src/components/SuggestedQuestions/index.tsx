@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createStyles } from 'antd-style';
 import { Button, Space, Tag, Typography } from 'antd';
 import { MessageSquarePlus, Target } from 'lucide-react';
@@ -43,6 +43,39 @@ const useStyles = createStyles(({ token, css }) => ({
       box-shadow: ${token.boxShadowTertiary};
     }
   `,
+  /* The action arrives late and pushes the questions down; ignore clicks until they settle. */
+  settling: css`
+    @keyframes nextStepSettle {
+      0%, 99% { pointer-events: none; }
+      100% { pointer-events: auto; }
+    }
+    animation: nextStepSettle 0.6s;
+  `,
+  actionWrap: css`
+    position: relative;
+    border-radius: ${token.borderRadiusLG}px;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+  `,
+  /* box-shadow instead of scale, so the ring never adds scrollable width. */
+  ripple: css`
+    @keyframes nextStepRipple {
+      from { box-shadow: 0 0 0 0 ${token.colorPrimary}; opacity: 0.7; }
+      to { box-shadow: 0 0 0 14px ${token.colorPrimary}; opacity: 0; }
+    }
+    &::after {
+      animation: nextStepRipple 1.1s ease-out;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      &::after { animation: none; }
+    }
+  `,
   action: {
     display: 'flex',
     alignItems: 'center',
@@ -62,10 +95,54 @@ const useStyles = createStyles(({ token, css }) => ({
   },
 }));
 
+interface RecommendedActionProps {
+  action: NextStepAction;
+  onSelect: () => void;
+  disabled: boolean;
+}
+
+/** The recommended action; a ring spreads outward once, the first time it is scrolled into view. */
+const RecommendedAction: React.FC<RecommendedActionProps> = ({ action, onSelect, disabled }) => {
+  const { styles, cx } = useStyles();
+  const { t } = useUserPreferences();
+  const ref = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      setSeen(true);
+      observer.disconnect();
+    }, { threshold: 0.9 });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <motion.div
+      initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
+      animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+      transition={{ duration: 0.3 }}
+    >
+      <div ref={ref} className={cx(styles.actionWrap, seen && styles.ripple)} data-testid="next-step-highlight" data-seen={seen}>
+        <Button className={styles.questionButton} onClick={onSelect} disabled={disabled} block data-testid="next-step-action">
+          <span className={styles.action}>
+            <Target size={14} aria-hidden className={styles.actionIcon} />
+            <span className={styles.actionText}>{action.text}</span>
+            <Tag color="gold" className={styles.recommended}>{t('nextStepRecommended')}</Tag>
+          </span>
+        </Button>
+      </div>
+    </motion.div>
+  );
+};
+
 interface SuggestedQuestionsProps {
   suggestions: string[];
   onSelect: (question: string) => void;
-  /** Learning action recommended from the learner state; listed last because it arrives a few seconds later. */
+  /** Learning action recommended from the learner state; listed first. It arrives a few seconds after the questions. */
   action?: NextStepAction | null;
   /** Called before the action's message is sent through `onSelect`. */
   onActionSelect?: () => void;
@@ -95,7 +172,18 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
         <MessageSquarePlus size={14} />
         <Text type="secondary">{t('suggestedQuestionsTitle')}</Text>
       </div>
-      <Space orientation="vertical" style={{ width: '100%' }} size="small">
+      <Space orientation="vertical" style={{ width: '100%' }} size="small" className={action ? styles.settling : undefined}>
+        {action && (
+          <RecommendedAction
+            key={`${action.category}:${action.text}`}
+            action={action}
+            onSelect={() => {
+              onActionSelect?.();
+              onSelect(action.message);
+            }}
+            disabled={disabled}
+          />
+        )}
         {suggestions.map((question, index) => (
           <Button
             key={index}
@@ -107,24 +195,6 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
             {question}
           </Button>
         ))}
-        {action && (
-          <Button
-            className={styles.questionButton}
-            onClick={() => {
-              onActionSelect?.();
-              onSelect(action.message);
-            }}
-            disabled={disabled}
-            block
-            data-testid="next-step-action"
-          >
-            <span className={styles.action}>
-              <Target size={14} aria-hidden className={styles.actionIcon} />
-              <span className={styles.actionText}>{action.text}</span>
-              <Tag color="gold" className={styles.recommended}>{t('nextStepRecommended')}</Tag>
-            </span>
-          </Button>
-        )}
       </Space>
     </motion.div>
   );

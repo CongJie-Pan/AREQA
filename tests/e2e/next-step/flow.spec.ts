@@ -52,19 +52,32 @@ test('@smoke the action joins the suggested questions and choosing it sends its 
   await expect(page.getByText('下一步建議', { exact: true })).toBeVisible();
   await expect(rows(page)).toHaveText(QUESTIONS);
 
-  // The learner has read to the end of a long answer (the text reveals gradually).
   await expect(page.getByText('回覆第1輪', { exact: true })).toBeVisible();
-  await page.locator('.areqa-message-list').evaluate((list) => list.scrollTo({ top: list.scrollHeight, behavior: 'instant' }));
-  const lastQuestion = page.getByRole('button', { name: QUESTIONS[2] });
-  const before = (await lastQuestion.boundingBox())!;
+  const list = page.locator('.areqa-message-list');
+  const scrollTo = (end: boolean) => list.evaluate((el, toEnd) => el.scrollTo({ top: toEnd ? el.scrollHeight : 0, behavior: 'instant' }), end);
+  await scrollTo(false);
 
+  // It arrives while the learner is still reading above: no ring yet.
   const action = page.getByTestId('next-step-action');
-  await expect(action).toBeVisible({ timeout: 15_000 });
+  const highlight = page.getByTestId('next-step-highlight');
+  await expect(action).toBeAttached({ timeout: 15_000 });
+  await page.waitForTimeout(600);
+  await expect(highlight).toHaveAttribute('data-seen', 'false');
   await expect(action).toContainText('推薦');
-  // It arrives late: it must be visible without scrolling and must not move the questions.
+  await expect(rows(page)).toHaveText([new RegExp(ACTION.text), ...QUESTIONS]);
+
+  // Scrolling to it plays the ring.
+  await scrollTo(true);
+  await expect(highlight).toHaveAttribute('data-seen', 'true');
+  expect(await highlight.evaluate((el) => getComputedStyle(el, '::after').animationName)).toContain('nextStepRipple');
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: '/tmp/areqa-next-step-playwright/ring.png' });
+  await page.waitForTimeout(1_200);
+  // It plays once: nothing is left running, and scrolling back does not restart it.
+  await scrollTo(false);
+  await scrollTo(true);
+  expect(await highlight.evaluate((el) => el.getAnimations({ subtree: true }).filter((item) => item.playState === 'running').length)).toBe(0);
   await expect(action).toBeInViewport({ ratio: 1 });
-  expect(Math.abs((await lastQuestion.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
-  await expect(rows(page)).toHaveText([...QUESTIONS, new RegExp(ACTION.text)]);
   await page.screenshot({ path: '/tmp/areqa-next-step-playwright/list.png' });
 
   await action.click();
