@@ -1,9 +1,9 @@
-"""Per-conversation next-step panel state in Redis.
+"""Per-conversation next-step action state in Redis.
 
-This is short-lived UI state, not memory: a turn counter, the turn the learner
-last dismissed the panel, and at most one staged panel that expires after 60
-seconds. Every entry point fails soft so chat never depends on it. Logs carry
-only labels and counts, never panel text, prompts or model output.
+This is short-lived UI state, not memory: a turn counter and at most one staged
+action that expires after 60 seconds. Every entry point fails soft so chat never
+depends on it. Logs carry only labels and counts, never action text, prompts or
+model output.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import logging
 import time
 from typing import Any
 
-from services.next_step.rules import build_options, decide_panel
+from services.next_step.rules import build_action, category_for_state
 from services.next_step.topic import find_topic
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ def state_key(user_id: str, conversation_id: str) -> str:
 
 
 def pending_key(user_id: str, conversation_id: str) -> str:
-    """Kept apart from the state key so reading a panel never overwrites the turn counter."""
+    """Kept apart from the state key so reading an action never overwrites the turn counter."""
     return f"{state_key(user_id, conversation_id)}:pending"
 
 
@@ -72,31 +72,20 @@ async def on_learner_state(
     model: str = "",
     recent_messages: list[dict[str, Any]] | None = None,
 ) -> None:
-    """Advance the conversation's turn counter and maybe stage a panel."""
+    """Advance the conversation's turn counter and maybe stage an action."""
     if not _enabled() or not user_id or not conversation_id:
         return
     try:
-        from config import settings
-
         redis = _redis()
         key = state_key(user_id, conversation_id)
         data = await _load(redis, key)
         turn = int(data.get("turn_seq", 0)) + 1
-        dismissed_turn = data.get("dismissed_turn")
-        state: dict[str, Any] = {"turn_seq": turn}
-        if dismissed_turn is not None:
-            state["dismissed_turn"] = int(dismissed_turn)
-        await _save(redis, key, state, STATE_TTL_SECONDS)
+        await _save(redis, key, {"turn_seq": turn}, STATE_TTL_SECONDS)
         # Whatever an earlier turn staged is out of date now.
         await redis.delete(pending_key(user_id, conversation_id))
 
-        recommended = decide_panel(
-            enabled=True,
-            state=learner_state,
-            turns_since_dismissed=(turn - int(dismissed_turn)) if dismissed_turn is not None else None,
-            cooldown=int(settings.next_step_cooldown_turns),
-        )
-        if recommended is None:
+        category = category_for_state(learner_state)
+        if category is None:
             return
 
         topic, fallback_reason = await find_topic(client, model, recent_messages)
@@ -106,11 +95,7 @@ async def on_learner_state(
             redis,
             pending_key(user_id, conversation_id),
             {
-                "suggestion": {
-                    "state": str(learner_state),
-                    "recommended": recommended.value,
-                    "options": build_options(recommended, topic),
-                },
+                "suggestion": {**build_action(category, topic), "state": str(learner_state)},
                 "turn": turn,
                 "staged_at": time.time(),
             },
@@ -121,7 +106,7 @@ async def on_learner_state(
             "phrased=%s fallback_reason=%s trigger_proactive=%s phrased_llm_total=%s phrased_fallback_total=%s",
             conversation_id,
             learner_state,
-            recommended.value,
+            category.value,
             phrased,
             fallback_reason or "none",
             bool(trigger_proactive),
@@ -142,9 +127,9 @@ async def get_suggestion(
     *,
     max_age_seconds: float = PENDING_TTL_SECONDS,
 ) -> dict[str, Any] | None:
-    """Hand out the staged panel once, or None. Never raises.
+    """Hand out the staged action once, or None. Never raises.
 
-    ``max_age_seconds`` is how long ago the caller's answer finished. A panel
+    ``max_age_seconds`` is how long ago the caller's answer finished. An action
     staged before that belongs to the previous turn and is dropped.
     """
     if not _enabled() or not user_id or not conversation_id:
@@ -178,10 +163,7 @@ async def get_suggestion(
         return None
 
 
-async def record_feedback(
-    user_id: str, conversation_id: str, category: str, state: str, action: str
-) -> None:
-    """Log the learner's choice; a dismissal also starts the cooldown."""
+def log_feedback(conversation_id: str, category: str, state: str, action: str) -> None:
     logger.info(
         "next_step.feedback conversation_id=%s category=%s state=%s action=%s",
         conversation_id,
@@ -189,22 +171,6 @@ async def record_feedback(
         state,
         action,
     )
-    if action != "dismissed" or not _enabled():
-        return
-    try:
-        redis = _redis()
-        key = state_key(user_id, conversation_id)
-        data = await _load(redis, key)
-        if not data:
-            return
-        data["dismissed_turn"] = int(data.get("turn_seq", 0))
-        await _save(redis, key, data, STATE_TTL_SECONDS)
-    except Exception as exc:
-        logger.warning(
-            "next_step.failed stage=record_feedback conversation_id=%s reason=%s",
-            conversation_id,
-            type(exc).__name__,
-        )
 
 
 async def clear_conversation(user_id: str, conversation_id: str) -> None:

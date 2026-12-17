@@ -198,11 +198,9 @@ class Settings(BaseSettings):
     enable_conversation_history_debug_logs: bool = True
     # Owner-only topic-card event timeline API (GET /research-coach/{id}/card/log) for debugging.
     enable_topic_card_event_log_api: bool = True
-    # Next-step suggestion panel (rule-based, dismissible). On by default;
+    # Rule-based learning action in the suggestion list. On by default;
     # set ENABLE_NEXT_STEP_SUGGESTION=false to turn it off without a code change.
     enable_next_step_suggestion: bool = True
-    # Turns the panel stays hidden in a conversation after the learner dismisses it.
-    next_step_cooldown_turns: int = 3
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 

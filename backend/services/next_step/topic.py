@@ -1,8 +1,8 @@
-"""Name the topic of the recent conversation for the next-step panel.
+"""Name the topic of the recent conversation for the next-step action.
 
 The model only copies a short phrase out of the conversation. The phrase is
 accepted only when it appears there verbatim (ignoring case and spacing), so
-the panel can never introduce a new concept. Prompts and outputs are never
+the action can never introduce a new concept. Prompts and outputs are never
 logged; callers log only the outcome labels returned here.
 """
 

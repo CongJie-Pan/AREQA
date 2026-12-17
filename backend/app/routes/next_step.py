@@ -1,8 +1,7 @@
-"""Next-step suggestion panel API.
+"""Recommended next-step action API.
 
-The panel is a dismissible hint: reading it never changes chat behavior.
-Feedback is logged as labels only (no text); a dismissal also hides the panel
-for the next few turns of that conversation.
+The action is an optional hint: reading it never changes chat behavior, and
+feedback is recorded only as a structured log with labels (no text).
 Disabled flag or any failure returns ``{"suggestion": null}``.
 """
 
@@ -38,7 +37,7 @@ class NextStepFeedbackRequest(BaseModel):
     conversation_id: str = Field(min_length=1, max_length=128)
     category: NextStepCategory
     state: _LEARNER_STATES = ""
-    action: Literal["adopted", "dismissed"]
+    action: Literal["adopted"]
 
 
 @router.get("/api/v1/next-step")
@@ -60,8 +59,8 @@ async def next_step_feedback(
     current_user_id: str = Depends(get_current_user),
 ):
     _validate_conversation_id(payload.conversation_id)
-    await next_step_service.record_feedback(
-        current_user_id, payload.conversation_id, payload.category.value, payload.state, payload.action
+    next_step_service.log_feedback(
+        payload.conversation_id, payload.category.value, payload.state, payload.action
     )
     return {"status": "ok"}
 
@@ -71,7 +70,7 @@ async def clear_next_step(
     conversation_id: str = Query(...),
     current_user_id: str = Depends(get_current_user),
 ):
-    """Called after a conversation is deleted so its panel state goes with it."""
+    """Called after a conversation is deleted so its next-step state goes with it."""
     _validate_conversation_id(conversation_id)
     await next_step_service.clear_conversation(current_user_id, conversation_id)
     return {"status": "ok"}

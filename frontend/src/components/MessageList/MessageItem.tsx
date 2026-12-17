@@ -49,6 +49,7 @@ import { selectionToMarkdown } from '@/utils/selectionMarkdown';
 import { prepareReadAloudText, startReadAloudPlayback } from '@/services/speech/readAloud';
 import { authenticatedFetch } from '@/services/authenticatedFetch';
 import { logger } from '@/utils/logger';
+import type { NextStepAction } from '@/services/nextStep';
 
 const { TextArea } = Input;
 // Keep character nodes mounted at completion; only native tail fades own timing.
@@ -680,6 +681,9 @@ export interface MessageItemProps {
   isLast?: boolean;
   /** Callback when a suggested question is clicked */
   onSelectSuggestion?: (question: string) => void;
+  /** Recommended learning action for this answer; only the last message receives one. */
+  nextStepAction?: NextStepAction | null;
+  onNextStepAdopted?: () => void;
   /** Optional class name for custom styling */
   className?: string;
   /**
@@ -1991,6 +1995,8 @@ export const MessageItem = memo(function MessageItem({
   onFeedback,
   isLast = false,
   onSelectSuggestion,
+  nextStepAction,
+  onNextStepAdopted,
   className,
   authorName,
   authorAvatarUrl,
@@ -2829,9 +2835,11 @@ export const MessageItem = memo(function MessageItem({
             )}
 
             {/* Suggested Questions - Only for last assistant message */}
-            {isLast && !isUser && message.suggestions && message.suggestions.length > 0 && !isStreaming && (
+            {isLast && !isUser && !isStreaming && (
               <SuggestedQuestions 
-                suggestions={message.suggestions} 
+                suggestions={message.suggestions ?? []} 
+                action={nextStepAction}
+                onActionSelect={onNextStepAdopted}
                 onSelect={(q) => onSelectSuggestion?.(q)}
                 disabled={isStreaming}
               />

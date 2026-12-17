@@ -1,1 +1,1 @@
-"""Next-step suggestion panel: rule-based options, optional topic name, no durable memory."""
+"""Recommended next-step action: rule-based choice, optional topic name, no durable memory."""

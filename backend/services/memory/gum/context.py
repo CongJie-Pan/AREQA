@@ -203,7 +203,7 @@ async def async_evaluate_and_update_state(
         if state_res.get("trigger_proactive"):
             logger.info("gum.proactive_trigger_requested")
 
-        # The next-step panel is a dismissible UI hint keyed by conversation; it
+        # The next-step action is an optional UI hint keyed by conversation; it
         # must never break or delay the EDF snapshot it follows.
         if conversation_id:
             try:

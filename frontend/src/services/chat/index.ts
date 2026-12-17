@@ -1205,7 +1205,7 @@ export async function deleteConversation(conversationId: string): Promise<void> 
 
   // Delete conversation (this will update activeConversationId to null if it was active)
   await conversationStore.deleteConversation(conversationId);
-  // Server-side next-step panel state goes with the conversation (fire-and-forget).
+  // Server-side next-step state goes with the conversation (fire-and-forget).
   clearNextStepState(conversationId);
 
   // Double check cleanup if it was the active conversation

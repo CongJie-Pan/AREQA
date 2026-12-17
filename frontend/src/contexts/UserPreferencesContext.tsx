@@ -209,9 +209,7 @@ export type TranslationKey =
   | 'replyPlaceholder'
   | 'thinkingPlaceholder'
   | 'suggestedQuestionsTitle'
-  | 'nextStepTitle'
   | 'nextStepRecommended'
-  | 'nextStepDismiss'
   | 'messageTooLong'
   | 'maxAttachments'
   | 'unsupportedAttachment'
@@ -737,10 +735,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     askPlaceholder: '問問 AREQA',
     replyPlaceholder: '回覆',
     thinkingPlaceholder: '正在努力思考...',
-    suggestedQuestionsTitle: '您可能還想了解：',
-    nextStepTitle: '下一步建議',
+    suggestedQuestionsTitle: '下一步建議',
     nextStepRecommended: '推薦',
-    nextStepDismiss: '關閉',
     messageTooLong: '訊息過長。上限為 {maxLength} 個字元。',
     maxAttachments: '每次最多可附加 {count} 個檔案。',
     unsupportedAttachment: '僅支援 PNG、JPEG、WEBP、GIF、PDF、TXT 與 Markdown 檔案。',
@@ -1240,10 +1236,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     askPlaceholder: '问问 AREQA',
     replyPlaceholder: '回复',
     thinkingPlaceholder: '正在努力思考...',
-    suggestedQuestionsTitle: '您可能还想了解：',
-    nextStepTitle: '下一步建议',
+    suggestedQuestionsTitle: '下一步建议',
     nextStepRecommended: '推荐',
-    nextStepDismiss: '关闭',
     messageTooLong: '讯息过长。上限为 {maxLength} 个字符。',
     maxAttachments: '每次最多可附加 {count} 个文件。',
     unsupportedAttachment: '仅支持 PNG、JPEG、WEBP、GIF、PDF、TXT 与 Markdown 文件。',
@@ -1743,10 +1737,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     askPlaceholder: 'Ask AREQA',
     replyPlaceholder: 'Reply',
     thinkingPlaceholder: 'Thinking...',
-    suggestedQuestionsTitle: 'You may also want to know:',
-    nextStepTitle: 'Next-step suggestion',
+    suggestedQuestionsTitle: 'Next steps',
     nextStepRecommended: 'Recommended',
-    nextStepDismiss: 'Dismiss',
     messageTooLong: 'Message is too long. Limit: {maxLength} characters.',
     maxAttachments: 'You can attach up to {count} files at a time.',
     unsupportedAttachment: 'Only PNG, JPEG, WEBP, GIF, PDF, TXT, and Markdown files are supported.',

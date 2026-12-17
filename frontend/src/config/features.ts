@@ -8,7 +8,7 @@
 
 export interface RuntimeFeatureFlags {
   conversationHistoryDebugLogs: boolean;
-  /** Dismissible next-step suggestion panel (backend `ENABLE_NEXT_STEP_SUGGESTION`). */
+  /** Recommended next-step action in the suggestion list (backend `ENABLE_NEXT_STEP_SUGGESTION`). */
   nextStepSuggestion: boolean;
 }
 

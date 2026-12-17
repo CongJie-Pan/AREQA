@@ -9,11 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from backend.main import app, get_current_user
 from services.next_step import service as next_step
 
-PANEL = {
-    "state": "TINKERING",
-    "recommended": "TRY_YOURSELF",
-    "options": [{"category": "TRY_YOURSELF", "text": "t", "prefill": "p"}],
-}
+ACTION = {"category": "TRY_YOURSELF", "text": "t", "message": "m", "state": "TINKERING"}
 
 
 @pytest.fixture
@@ -34,12 +30,12 @@ async def test_flag_off_returns_null(client):
 
 @pytest.mark.asyncio
 async def test_read_passes_the_answer_age(client):
-    get = AsyncMock(return_value=PANEL)
+    get = AsyncMock(return_value=ACTION)
     with patch.object(next_step, "get_suggestion", get):
         async with client as c:
             ok = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "max_age": "5.2"})
             bad = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "max_age": "61"})
-    assert ok.json() == {"suggestion": PANEL}
+    assert ok.json() == {"suggestion": ACTION}
     assert bad.status_code == 422
     get.assert_awaited_once_with("u1", "c1", max_age_seconds=5.2)
 
@@ -59,10 +55,10 @@ async def test_feedback_logs_labels_only(client, caplog):
                 "conversation_id": "c1", "category": "MOVE_FORWARD", "state": "MASTERY", "action": "adopted",
             })
             bad_action = await c.post("/api/v1/next-step/feedback", json={
-                "conversation_id": "c1", "category": "MOVE_FORWARD", "state": "MASTERY", "action": "sent",
+                "conversation_id": "c1", "category": "MOVE_FORWARD", "state": "MASTERY", "action": "dismissed",
             })
             bad_category = await c.post("/api/v1/next-step/feedback", json={
-                "conversation_id": "c1", "category": "OTHER", "action": "dismissed",
+                "conversation_id": "c1", "category": "OTHER", "action": "adopted",
             })
     assert ok.status_code == 200
     assert bad_action.status_code == 422

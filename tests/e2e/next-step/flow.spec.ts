@@ -1,18 +1,17 @@
 import { expect, test, type Page } from '../../../frontend/node_modules/@playwright/test/index.mjs';
 
-const PANEL = {
+const ACTION = {
+  category: 'TRY_YOURSELF',
+  text: '自己試一題「先驗機率」的練習',
+  message: '出一題「先驗機率」的練習題給我，先不要給答案。',
   state: 'TINKERING',
-  recommended: 'TRY_YOURSELF',
-  options: [
-    { category: 'TRY_YOURSELF', text: '自己試一題「先驗機率」的練習', prefill: '出一題「先驗機率」的練習題給我，先不要給答案。' },
-    { category: 'SWITCH_APPROACH', text: '換個方式，用更基礎的例子重講「先驗機率」', prefill: '可以用更基礎的例子，重新講一次「先驗機率」嗎？' },
-    { category: 'MOVE_FORWARD', text: '做一題檢核，確認真的懂了「先驗機率」', prefill: '出一題檢核題，確認我真的懂了「先驗機率」。' },
-  ],
 };
+const QUESTIONS = ['先驗機率怎麼設定？', '後驗機率是什麼？', '貝氏定理有哪些應用？'];
+const LONG_ANSWER = Array.from({ length: 40 }, (_, index) => `第 ${index + 1} 段說明。`).join('\n\n');
 
-/** Fake backend: chat stream, titles, and the next-step API. */
-async function mockBackend(page: Page, suggestion: typeof PANEL | null = PANEL) {
-  const streamRequests: unknown[] = [];
+/** Fake backend: chat stream with suggested questions, titles, and the next-step API. */
+async function mockBackend(page: Page, suggestion: typeof ACTION | null = ACTION, extra = '') {
+  const streamRequests: Array<{ messages: Array<{ content: string }> }> = [];
   const nextStepReads: number[] = [];
   const feedback: Array<Record<string, unknown>> = [];
   await page.addLocatorHandler(page.getByRole('button', { name: '略過引導' }), async (button) => { await button.click(); });
@@ -20,7 +19,7 @@ async function mockBackend(page: Page, suggestion: typeof PANEL | null = PANEL) 
     streamRequests.push(route.request().postDataJSON());
     await route.fulfill({
       contentType: 'text/event-stream',
-      body: `data: ${JSON.stringify({ choices: [{ delta: { content: `回覆第${streamRequests.length}輪` } }] })}\n\ndata: [DONE]\n\n`,
+      body: `data: ${JSON.stringify({ choices: [{ delta: { content: `${extra}回覆第${streamRequests.length}輪` } }] })}\n\nevent: suggestions\ndata: ${JSON.stringify(QUESTIONS)}\n\ndata: [DONE]\n\n`,
     });
   });
   await page.route('**/api/title', (route) => route.fulfill({
@@ -44,72 +43,70 @@ async function send(page: Page, content: string) {
   await page.getByRole('button', { name: '發送訊息', exact: true }).click();
 }
 
-test('@smoke the panel appears after each answer and choosing only prefills the composer', async ({ page }) => {
-  const { streamRequests, nextStepReads, feedback } = await mockBackend(page);
+const rows = (page: Page) => page.getByRole('button').filter({ hasText: /機率|貝氏/ });
+
+test('@smoke the action joins the suggested questions and choosing it sends its message', async ({ page }) => {
+  const { streamRequests, feedback } = await mockBackend(page, ACTION, `${LONG_ANSWER}\n\n`);
   await page.goto('/');
-  await send(page, '我還是不懂先驗機率');
+  await send(page, '我還是不懂這個');
+  await expect(page.getByText('下一步建議', { exact: true })).toBeVisible();
+  await expect(rows(page)).toHaveText(QUESTIONS);
+
+  // The learner has read to the end of a long answer (the text reveals gradually).
   await expect(page.getByText('回覆第1輪', { exact: true })).toBeVisible();
+  await page.locator('.areqa-message-list').evaluate((list) => list.scrollTo({ top: list.scrollHeight, behavior: 'instant' }));
+  const lastQuestion = page.getByRole('button', { name: QUESTIONS[2] });
+  const before = (await lastQuestion.boundingBox())!;
 
-  const panel = page.getByTestId('next-step-card');
-  await expect(panel).toBeVisible({ timeout: 15_000 });
-  await expect(panel.getByTestId('next-step-option')).toHaveCount(3);
-  await expect(panel.getByTestId('next-step-option').first()).toContainText('推薦');
-  expect(nextStepReads[0]).toBeLessThan(10);
+  const action = page.getByTestId('next-step-action');
+  await expect(action).toBeVisible({ timeout: 15_000 });
+  await expect(action).toContainText('推薦');
+  // It arrives late: it must be visible without scrolling and must not move the questions.
+  await expect(action).toBeInViewport({ ratio: 1 });
+  expect(Math.abs((await lastQuestion.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
+  await expect(rows(page)).toHaveText([...QUESTIONS, new RegExp(ACTION.text)]);
+  await page.screenshot({ path: '/tmp/areqa-next-step-playwright/list.png' });
 
-  // The panel lines up with the composer and stays inside the viewport.
-  const panelBox = (await panel.boundingBox())!;
-  const composerBox = (await page.locator('.areqa-chat-input-shell').boundingBox())!;
-  expect(Math.abs(panelBox.x - composerBox.x)).toBeLessThanOrEqual(2);
-  expect(Math.abs(panelBox.width - composerBox.width)).toBeLessThanOrEqual(4);
-  expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(composerBox.y + 1);
-  await page.screenshot({ path: '/tmp/areqa-next-step-playwright/panel.png' });
-
-  await panel.getByText(PANEL.options[1].text).click();
-  await expect(page.getByLabel('訊息輸入框')).toHaveValue(PANEL.options[1].prefill);
-  await expect(panel).toHaveCount(0);
-  // Choosing never sends a message on its own.
-  expect(streamRequests).toHaveLength(1);
+  await action.click();
+  await expect.poll(() => streamRequests.length).toBe(2);
+  expect(streamRequests[1].messages.at(-1)?.content).toBe(ACTION.message);
   await expect.poll(() => feedback.length).toBe(1);
-  expect(feedback[0]).toMatchObject({ category: 'SWITCH_APPROACH', state: 'TINKERING', action: 'adopted' });
+  expect(feedback[0]).toMatchObject({ category: 'TRY_YOURSELF', state: 'TINKERING', action: 'adopted' });
   expect(JSON.stringify(feedback[0])).not.toContain('先驗機率');
-
-  await send(page, '再講一次');
+  // The next answer gets its own action.
   await expect(page.getByText('回覆第2輪', { exact: true })).toBeVisible();
-  await expect(panel).toBeVisible({ timeout: 15_000 });
+  await expect(action).toBeVisible({ timeout: 15_000 });
 });
 
-test('@smoke dismissing closes the panel, records feedback and leaves the composer alone', async ({ page }) => {
-  const { feedback } = await mockBackend(page);
+test('@smoke a suggested question still sends itself and records no adoption on mobile', async ({ page }) => {
+  const { streamRequests, feedback } = await mockBackend(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await send(page, '我想自己試試看');
-  const panel = page.getByTestId('next-step-card');
-  await expect(panel).toBeVisible({ timeout: 15_000 });
-  const [panelBox, composerBox] = [(await panel.boundingBox())!, (await page.locator('.areqa-chat-input-shell').boundingBox())!];
-  expect(Math.abs(panelBox.width - composerBox.width)).toBeLessThanOrEqual(4);
+  await expect(page.getByTestId('next-step-action')).toBeInViewport({ ratio: 1, timeout: 15_000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: '/tmp/areqa-next-step-playwright/panel-mobile.png' });
-  await panel.getByRole('button', { name: '關閉' }).click();
-  await expect(panel).toHaveCount(0);
-  await expect.poll(() => feedback.at(-1)?.action).toBe('dismissed');
-  await expect(page.getByLabel('訊息輸入框')).toHaveValue('');
+  await page.screenshot({ path: '/tmp/areqa-next-step-playwright/list-mobile.png' });
+  await page.getByRole('button', { name: QUESTIONS[1] }).click();
+  await expect.poll(() => streamRequests.length).toBe(2);
+  expect(streamRequests[1].messages.at(-1)?.content).toBe(QUESTIONS[1]);
+  expect(feedback).toHaveLength(0);
 });
 
-test('@smoke with nothing staged the composer area shows no next-step UI', async ({ page }) => {
+test('@smoke with no recommended action only the questions are listed', async ({ page }) => {
   const { nextStepReads } = await mockBackend(page, null);
   await page.goto('/');
   await send(page, '你好');
   await expect.poll(() => nextStepReads.length, { timeout: 20_000 }).toBe(2);
-  await expect(page.getByTestId('next-step-card')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '下一步？' })).toHaveCount(0);
+  await expect(rows(page)).toHaveText(QUESTIONS);
+  await expect(page.getByTestId('next-step-action')).toHaveCount(0);
 });
 
-test('@smoke with the flag off there is no panel and no next-step request', async ({ page }) => {
+test('@smoke with the flag off the questions stay and no next-step request is made', async ({ page }) => {
   const { nextStepReads } = await mockBackend(page);
   await page.goto('/?flag=off');
-  await send(page, '我還是不懂先驗機率');
-  await expect(page.getByText('回覆第1輪', { exact: true })).toBeVisible();
+  await send(page, '我還是不懂');
+  await expect(rows(page)).toHaveText(QUESTIONS);
   await page.waitForTimeout(5_000);
-  await expect(page.getByTestId('next-step-card')).toHaveCount(0);
+  await expect(page.getByTestId('next-step-action')).toHaveCount(0);
   expect(nextStepReads).toHaveLength(0);
 });

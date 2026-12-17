@@ -22,6 +22,7 @@ import { useStyles } from './styles';
 import { databaseService } from '@/services/database';
 import { consumeSourceMessageFocus } from '@/utils/messageFocus';
 import type { MessageFeedback, MessageFeedbackDetails } from '@/database/schema';
+import type { NextStepAction } from '@/services/nextStep';
 
 /** Scroll threshold in pixels from bottom to trigger auto-scroll */
 const SCROLL_THRESHOLD = 30;
@@ -72,6 +73,9 @@ export interface MessageListProps {
   onAddNote?: (assistantMessageId: string) => void;
   /** Callback when a suggested question is selected */
   onSelectSuggestion?: (question: string) => void;
+  /** Recommended learning action listed with the last answer's suggested questions. */
+  nextStepAction?: NextStepAction | null;
+  onNextStepAdopted?: () => void;
 }
 
 /**
@@ -241,6 +245,8 @@ export function MessageList({
   onDeleteLatestTurn,
   onAddNote,
   onSelectSuggestion,
+  nextStepAction,
+  onNextStepAdopted,
 }: MessageListProps) {
   const { styles, cx } = useStyles();
   const { t } = useUserPreferences();
@@ -521,6 +527,8 @@ export function MessageList({
                   message.id === focusedSourceMessageId && styles.sourceFocusedMessage,
                 )}
                 onSelectSuggestion={onSelectSuggestion}
+                nextStepAction={isLast ? nextStepAction : null}
+                onNextStepAdopted={onNextStepAdopted}
                 thinking={
                   isCurrentStreaming
                     ? {
