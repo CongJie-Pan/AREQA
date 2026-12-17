@@ -1,1 +1,1 @@
-"""Next-step suggestion card: rule-based category, optional LLM wording, no durable memory."""
+"""Next-step suggestion panel: rule-based options, optional topic name, no durable memory."""

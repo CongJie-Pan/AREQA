@@ -1,4 +1,4 @@
-"""Next-step suggestion API: flag handling, auto/manual reads, feedback, cleanup."""
+"""Next-step suggestion API: flag handling, reads, feedback, cleanup."""
 
 import logging
 from unittest.mock import AsyncMock, patch
@@ -9,7 +9,11 @@ from httpx import ASGITransport, AsyncClient
 from backend.main import app, get_current_user
 from services.next_step import service as next_step
 
-CARD = {"category": "TRY_YOURSELF", "text": "t", "prefill": "p", "state": "TINKERING"}
+PANEL = {
+    "state": "TINKERING",
+    "recommended": "TRY_YOURSELF",
+    "options": [{"category": "TRY_YOURSELF", "text": "t", "prefill": "p"}],
+}
 
 
 @pytest.fixture
@@ -29,17 +33,15 @@ async def test_flag_off_returns_null(client):
 
 
 @pytest.mark.asyncio
-async def test_auto_and_manual_reads_pass_through(client):
-    get = AsyncMock(return_value=CARD)
+async def test_read_passes_the_answer_age(client):
+    get = AsyncMock(return_value=PANEL)
     with patch.object(next_step, "get_suggestion", get):
         async with client as c:
-            auto = await c.get("/api/v1/next-step", params={"conversation_id": "c1"})
-            manual = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "manual": "true"})
-    assert auto.json() == {"suggestion": CARD}
-    assert manual.json() == {"suggestion": CARD}
-    assert get.await_args_list[0].kwargs == {"manual": False}
-    assert get.await_args_list[1].kwargs == {"manual": True}
-    assert get.await_args_list[0].args == ("u1", "c1")
+            ok = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "max_age": "5.2"})
+            bad = await c.get("/api/v1/next-step", params={"conversation_id": "c1", "max_age": "61"})
+    assert ok.json() == {"suggestion": PANEL}
+    assert bad.status_code == 422
+    get.assert_awaited_once_with("u1", "c1", max_age_seconds=5.2)
 
 
 @pytest.mark.asyncio

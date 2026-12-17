@@ -1,7 +1,8 @@
-"""Next-step suggestion card API.
+"""Next-step suggestion panel API.
 
-The card is a dismissible hint: reading it never changes chat behavior, and
-feedback is recorded only as a structured log with labels (no text).
+The panel is a dismissible hint: reading it never changes chat behavior.
+Feedback is logged as labels only (no text); a dismissal also hides the panel
+for the next few turns of that conversation.
 Disabled flag or any failure returns ``{"suggestion": null}``.
 """
 
@@ -43,12 +44,12 @@ class NextStepFeedbackRequest(BaseModel):
 @router.get("/api/v1/next-step")
 async def get_next_step(
     conversation_id: str = Query(...),
-    manual: bool = Query(False),
+    max_age: float = Query(60, ge=0, le=60, description="Seconds since the answer finished"),
     current_user_id: str = Depends(get_current_user),
 ):
     _validate_conversation_id(conversation_id)
     suggestion = await next_step_service.get_suggestion(
-        current_user_id, conversation_id, manual=manual
+        current_user_id, conversation_id, max_age_seconds=max_age
     )
     return {"suggestion": suggestion}
 
@@ -59,8 +60,8 @@ async def next_step_feedback(
     current_user_id: str = Depends(get_current_user),
 ):
     _validate_conversation_id(payload.conversation_id)
-    next_step_service.log_feedback(
-        payload.conversation_id, payload.category.value, payload.state, payload.action
+    await next_step_service.record_feedback(
+        current_user_id, payload.conversation_id, payload.category.value, payload.state, payload.action
     )
     return {"status": "ok"}
 
@@ -70,7 +71,7 @@ async def clear_next_step(
     conversation_id: str = Query(...),
     current_user_id: str = Depends(get_current_user),
 ):
-    """Called after a conversation is deleted so its card state goes with it."""
+    """Called after a conversation is deleted so its panel state goes with it."""
     _validate_conversation_id(conversation_id)
     await next_step_service.clear_conversation(current_user_id, conversation_id)
     return {"status": "ok"}

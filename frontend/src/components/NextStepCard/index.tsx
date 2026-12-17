@@ -1,6 +1,6 @@
 import React from 'react';
 import { createStyles } from 'antd-style';
-import { Button, Typography } from 'antd';
+import { Button, Tag, Typography } from 'antd';
 import { Compass, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
@@ -9,45 +9,46 @@ import type { UseNextStepResult } from '@/hooks/useNextStep';
 const { Text } = Typography;
 
 const useStyles = createStyles(({ token, css }) => ({
-  bar: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: token.marginXS,
-    width: '100%',
-    maxWidth: 768,
-    margin: `0 auto ${token.marginXS}px`,
-    padding: `0 ${token.paddingMD}px`,
-    boxSizing: 'border-box',
-  },
-  card: css`
-    display: flex;
-    align-items: flex-start;
-    gap: ${token.marginSM}px;
+  panel: css`
+    /* Same width as the composer below it. */
+    width: min(90%, var(--areqa-chat-column-width));
+
+    @media (max-width: 768px) {
+      width: calc(100% - 24px);
+    }
+    margin: 0 auto ${token.marginXS}px;
     padding: ${token.paddingSM}px ${token.paddingMD}px;
+    box-sizing: border-box;
     border-radius: ${token.borderRadiusLG}px;
     background: ${token.colorBgContainer};
     border: 1px solid ${token.colorBorder};
-    box-shadow: ${token.boxShadowTertiary};
   `,
-  body: {
-    flex: 1,
-    minWidth: 0,
+  header: {
     display: 'flex',
-    flexDirection: 'column',
+    alignItems: 'center',
     gap: token.marginXXS,
-  },
-  title: {
-    fontSize: token.fontSizeSM,
+    marginBottom: token.marginXS,
     color: token.colorTextSecondary,
   },
-  actions: {
-    display: 'flex',
-    gap: token.marginXS,
-    marginTop: token.marginXXS,
-  },
-  trigger: {
-    alignSelf: 'flex-end',
+  title: {
+    flex: 1,
     fontSize: token.fontSizeSM,
+  },
+  options: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: token.marginXS,
+  },
+  option: css`
+    justify-content: space-between;
+    height: auto;
+    white-space: normal;
+    text-align: left;
+    padding: ${token.paddingXS}px ${token.paddingSM}px;
+  `,
+  recommended: {
+    flexShrink: 0,
+    marginInlineEnd: 0,
   },
 }));
 
@@ -56,60 +57,50 @@ export interface NextStepCardProps {
   disabled?: boolean;
 }
 
-/** Dismissible next-step hint above the composer. Adopting only fills the composer. */
+/** Dismissible next-step options above the composer. Choosing one only fills the composer. */
 export const NextStepCard: React.FC<NextStepCardProps> = ({ nextStep, disabled = false }) => {
   const { styles } = useStyles();
   const { t } = useUserPreferences();
-  const { suggestion, showNoSuggestion, isRequesting, requestManual, adopt, dismiss } = nextStep;
+  const { suggestion, choose, dismiss } = nextStep;
 
   return (
-    <div className={styles.bar} data-testid="next-step-bar">
-      <AnimatePresence>
-        {(suggestion || showNoSuggestion) && (
-          <motion.div
-            key={suggestion ? suggestion.category : 'none'}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.25 }}
-            className={styles.card}
-            role="status"
-            data-testid="next-step-card"
-          >
-            <Compass size={16} aria-hidden />
-            <div className={styles.body}>
-              <Text className={styles.title}>{t('nextStepTitle')}</Text>
-              <Text>{suggestion ? suggestion.text : t('nextStepNoSuggestion')}</Text>
-              {suggestion && (
-                <div className={styles.actions}>
-                  <Button size="small" type="primary" onClick={adopt} disabled={disabled} autoInsertSpace={false}>
-                    {t('nextStepAdopt')}
-                  </Button>
-                  <Button size="small" onClick={dismiss} autoInsertSpace={false}>
-                    {t('nextStepDismiss')}
-                  </Button>
-                </div>
-              )}
-            </div>
-            {!suggestion && (
-              <Button size="small" type="text" icon={<X size={14} />} onClick={dismiss} aria-label={t('nextStepDismiss')} />
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {!suggestion && !showNoSuggestion && (
-        <Button
-          size="small"
-          type="text"
-          className={styles.trigger}
-          onClick={() => void requestManual()}
-          loading={isRequesting}
-          disabled={disabled}
-          data-testid="next-step-trigger"
+    <AnimatePresence>
+      {suggestion && (
+        <motion.div
+          key="next-step"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={{ duration: 0.25 }}
+          className={styles.panel}
+          role="group"
+          aria-label={t('nextStepTitle')}
+          data-testid="next-step-card"
         >
-          {t('nextStepButton')}
-        </Button>
+          <div className={styles.header}>
+            <Compass size={14} aria-hidden />
+            <Text type="secondary" className={styles.title}>{t('nextStepTitle')}</Text>
+            <Button size="small" type="text" icon={<X size={14} />} onClick={dismiss} aria-label={t('nextStepDismiss')} />
+          </div>
+          <div className={styles.options}>
+            {suggestion.options.map((option) => (
+              <Button
+                key={option.category}
+                block
+                className={styles.option}
+                onClick={() => choose(option)}
+                disabled={disabled}
+                data-testid="next-step-option"
+              >
+                <span>{option.text}</span>
+                {option.category === suggestion.recommended && (
+                  <Tag color="gold" className={styles.recommended}>{t('nextStepRecommended')}</Tag>
+                )}
+              </Button>
+            ))}
+          </div>
+        </motion.div>
       )}
-    </div>
+    </AnimatePresence>
   );
 };

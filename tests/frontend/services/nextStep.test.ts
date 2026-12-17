@@ -7,31 +7,49 @@ vi.mock('@/utils/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
 
+const panel = {
+  state: 'GIVING_UP',
+  recommended: 'SWITCH_APPROACH',
+  options: [{ category: 'SWITCH_APPROACH', text: 't', prefill: 'p' }],
+};
+
 describe('nextStep service', () => {
   beforeEach(() => {
     vi.mocked(authenticatedFetch).mockReset();
   });
 
-  it('reads a valid suggestion with auto/manual query params', async () => {
-    const suggestion = { category: 'SWITCH_APPROACH', text: 't', prefill: 'p', state: 'GIVING_UP' };
-    vi.mocked(authenticatedFetch).mockResolvedValue(ok({ suggestion }));
-    await expect(fetchNextStep('conv-1', true)).resolves.toEqual(suggestion);
-    expect(String(vi.mocked(authenticatedFetch).mock.calls[0][0])).toContain('/api/v1/next-step?conversation_id=conv-1&manual=true');
+  it('reads a valid panel and sends the answer age with slack', async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue(ok({ suggestion: panel }));
+    await expect(fetchNextStep('conv-1', 4)).resolves.toEqual(panel);
+    expect(String(vi.mocked(authenticatedFetch).mock.calls[0][0])).toContain('/api/v1/next-step?conversation_id=conv-1&max_age=5.0');
+  });
+
+  it('never asks for more than the backend allows (a throttled background tab)', async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue(ok({ suggestion: null }));
+    await fetchNextStep('conv-1', 300);
+    expect(String(vi.mocked(authenticatedFetch).mock.calls[0][0])).toContain('max_age=60.0');
+  });
+
+  it('drops malformed options and keeps the rest', async () => {
+    const options = [...panel.options, { category: 'X', text: 't', prefill: 'p' }, { category: 'MOVE_FORWARD', text: 't' }, null];
+    vi.mocked(authenticatedFetch).mockResolvedValue(ok({ suggestion: { ...panel, options } }));
+    await expect(fetchNextStep('conv-1', 4)).resolves.toEqual(panel);
   });
 
   it.each([
     ['null suggestion', ok({ suggestion: null })],
-    ['unknown category', ok({ suggestion: { category: 'X', text: 't', prefill: 'p' } })],
-    ['missing prefill', ok({ suggestion: { category: 'TRY_YOURSELF', text: 't' } })],
+    ['unknown recommendation', ok({ suggestion: { ...panel, recommended: 'X' } })],
+    ['no usable option', ok({ suggestion: { ...panel, options: [] } })],
+    ['the previous single-card shape', ok({ suggestion: { category: 'TRY_YOURSELF', text: 't', prefill: 'p', state: '' } })],
     ['http error', { ok: false, status: 500, json: async () => ({}) } as Response],
   ])('fails soft on %s', async (_name, response) => {
     vi.mocked(authenticatedFetch).mockResolvedValue(response);
-    await expect(fetchNextStep('conv-1')).resolves.toBeNull();
+    await expect(fetchNextStep('conv-1', 4)).resolves.toBeNull();
   });
 
   it('fails soft when the network throws', async () => {
     vi.mocked(authenticatedFetch).mockImplementation(async () => { throw new TypeError('offline'); });
-    await expect(fetchNextStep('conv-1')).resolves.toBeNull();
+    await expect(fetchNextStep('conv-1', 4)).resolves.toBeNull();
   });
 
   it('sends feedback with labels only and swallows errors', async () => {

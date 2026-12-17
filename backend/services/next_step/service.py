@@ -1,9 +1,9 @@
-"""Per-conversation next-step card state in Redis.
+"""Per-conversation next-step panel state in Redis.
 
-This is short-lived UI state, not memory: it holds a turn counter, the last
-state a card was shown for, and at most one pending card that expires after
-60 seconds. Every entry point fails soft so chat never depends on it. Logs
-carry only labels and counts, never card text, prompts or model output.
+This is short-lived UI state, not memory: a turn counter, the turn the learner
+last dismissed the panel, and at most one staged panel that expires after 60
+seconds. Every entry point fails soft so chat never depends on it. Logs carry
+only labels and counts, never panel text, prompts or model output.
 """
 
 from __future__ import annotations
@@ -13,13 +13,8 @@ import logging
 import time
 from typing import Any
 
-from services.next_step.phrasing import phrase_suggestion
-from services.next_step.rules import (
-    FALLBACK_COPY,
-    NextStepCategory,
-    decide_auto,
-    decide_manual,
-)
+from services.next_step.rules import build_options, decide_panel
+from services.next_step.topic import find_topic
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +28,11 @@ _phrase_counts = {"llm": 0, "fallback": 0}
 
 def state_key(user_id: str, conversation_id: str) -> str:
     return f"{KEY_PREFIX}:{user_id}:{conversation_id}"
+
+
+def pending_key(user_id: str, conversation_id: str) -> str:
+    """Kept apart from the state key so reading a panel never overwrites the turn counter."""
+    return f"{state_key(user_id, conversation_id)}:pending"
 
 
 def _redis():
@@ -58,17 +58,8 @@ async def _load(redis: Any, key: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-async def _save(redis: Any, key: str, data: dict[str, Any]) -> None:
-    await redis.set(key, json.dumps(data, ensure_ascii=False), ex=STATE_TTL_SECONDS)
-
-
-def _card(category: NextStepCategory, text: str, state: str) -> dict[str, str]:
-    return {
-        "category": category.value,
-        "text": text,
-        "prefill": FALLBACK_COPY[category]["prefill"],
-        "state": state,
-    }
+async def _save(redis: Any, key: str, data: dict[str, Any], ttl: int) -> None:
+    await redis.set(key, json.dumps(data, ensure_ascii=False), ex=ttl)
 
 
 async def on_learner_state(
@@ -81,7 +72,7 @@ async def on_learner_state(
     model: str = "",
     recent_messages: list[dict[str, Any]] | None = None,
 ) -> None:
-    """Advance the conversation's turn counter and maybe stage an automatic card."""
+    """Advance the conversation's turn counter and maybe stage a panel."""
     if not _enabled() or not user_id or not conversation_id:
         return
     try:
@@ -91,39 +82,46 @@ async def on_learner_state(
         key = state_key(user_id, conversation_id)
         data = await _load(redis, key)
         turn = int(data.get("turn_seq", 0)) + 1
-        data["turn_seq"] = turn
-        last_turn = data.get("last_shown_turn")
-        category = decide_auto(
+        dismissed_turn = data.get("dismissed_turn")
+        state: dict[str, Any] = {"turn_seq": turn}
+        if dismissed_turn is not None:
+            state["dismissed_turn"] = int(dismissed_turn)
+        await _save(redis, key, state, STATE_TTL_SECONDS)
+        # Whatever an earlier turn staged is out of date now.
+        await redis.delete(pending_key(user_id, conversation_id))
+
+        recommended = decide_panel(
             enabled=True,
             state=learner_state,
-            last_shown_state=data.get("last_shown_state"),
-            turns_since_shown=(turn - int(last_turn)) if last_turn is not None else None,
+            turns_since_dismissed=(turn - int(dismissed_turn)) if dismissed_turn is not None else None,
             cooldown=int(settings.next_step_cooldown_turns),
         )
-        if category is None:
-            # A newer turn without a card makes any older pending card stale.
-            data.pop("pending", None)
-            await _save(redis, key, data)
+        if recommended is None:
             return
 
-        text, phrased, fallback_reason = await phrase_suggestion(
-            client, model, category, recent_messages
+        topic, fallback_reason = await find_topic(client, model, recent_messages)
+        phrased = "llm" if topic else "fallback"
+        _phrase_counts[phrased] += 1
+        await _save(
+            redis,
+            pending_key(user_id, conversation_id),
+            {
+                "suggestion": {
+                    "state": str(learner_state),
+                    "recommended": recommended.value,
+                    "options": build_options(recommended, topic),
+                },
+                "turn": turn,
+                "staged_at": time.time(),
+            },
+            PENDING_TTL_SECONDS,
         )
-        _phrase_counts[phrased] = _phrase_counts.get(phrased, 0) + 1
-        data["pending"] = {
-            **_card(category, text, str(learner_state)),
-            "turn": turn,
-            "expires_at": time.time() + PENDING_TTL_SECONDS,
-        }
-        data["last_shown_state"] = str(learner_state)
-        data["last_shown_turn"] = turn
-        await _save(redis, key, data)
         logger.info(
-            "next_step.proposed conversation_id=%s state=%s category=%s source=auto "
+            "next_step.proposed conversation_id=%s state=%s category=%s "
             "phrased=%s fallback_reason=%s trigger_proactive=%s phrased_llm_total=%s phrased_fallback_total=%s",
             conversation_id,
             learner_state,
-            category.value,
+            recommended.value,
             phrased,
             fallback_reason or "none",
             bool(trigger_proactive),
@@ -142,34 +140,35 @@ async def get_suggestion(
     user_id: str,
     conversation_id: str,
     *,
-    manual: bool = False,
-) -> dict[str, str] | None:
-    """Return a card for the conversation, or None. Never raises."""
+    max_age_seconds: float = PENDING_TTL_SECONDS,
+) -> dict[str, Any] | None:
+    """Hand out the staged panel once, or None. Never raises.
+
+    ``max_age_seconds`` is how long ago the caller's answer finished. A panel
+    staged before that belongs to the previous turn and is dropped.
+    """
     if not _enabled() or not user_id or not conversation_id:
         return None
     try:
-        if manual:
-            return await _manual_suggestion(user_id, conversation_id)
         redis = _redis()
-        key = state_key(user_id, conversation_id)
-        data = await _load(redis, key)
-        pending = data.pop("pending", None)
-        if not isinstance(pending, dict):
+        key = pending_key(user_id, conversation_id)
+        pending = await _load(redis, key)
+        if not pending:
             return None
-        # Hand out a staged card once; drop it if it is old or a newer turn ran.
-        await _save(redis, key, data)
+        await redis.delete(key)
+        age = time.time() - float(pending["staged_at"])
+        state = await _load(redis, state_key(user_id, conversation_id))
         reason = ""
-        if time.time() > float(pending.get("expires_at", 0)):
+        if age > PENDING_TTL_SECONDS:
             reason = "expired"
-        elif int(pending.get("turn", -1)) != int(data.get("turn_seq", 0)):
+        elif age > max_age_seconds or int(pending["turn"]) != int(state.get("turn_seq", 0)):
             reason = "stale"
         if reason:
             logger.info(
                 "next_step.discarded conversation_id=%s reason=%s", conversation_id, reason
             )
             return None
-        category = NextStepCategory(pending["category"])
-        return _card(category, str(pending.get("text") or FALLBACK_COPY[category]["text"]), str(pending.get("state", "")))
+        return pending["suggestion"]
     except Exception as exc:
         logger.warning(
             "next_step.failed stage=get_suggestion conversation_id=%s reason=%s",
@@ -179,24 +178,10 @@ async def get_suggestion(
         return None
 
 
-async def _manual_suggestion(user_id: str, conversation_id: str) -> dict[str, str] | None:
-    from services.memory.store.service import get_global_store
-
-    store = get_global_store()
-    state = await store.get_learner_state(user_id) if store else ""
-    category = decide_manual(enabled=True, state=state)
-    logger.info(
-        "next_step.proposed conversation_id=%s state=%s category=%s source=manual phrased=fallback fallback_reason=manual",
-        conversation_id,
-        state,
-        category.value if category else "none",
-    )
-    if category is None:
-        return None
-    return _card(category, FALLBACK_COPY[category]["text"], str(state))
-
-
-def log_feedback(conversation_id: str, category: str, state: str, action: str) -> None:
+async def record_feedback(
+    user_id: str, conversation_id: str, category: str, state: str, action: str
+) -> None:
+    """Log the learner's choice; a dismissal also starts the cooldown."""
     logger.info(
         "next_step.feedback conversation_id=%s category=%s state=%s action=%s",
         conversation_id,
@@ -204,11 +189,29 @@ def log_feedback(conversation_id: str, category: str, state: str, action: str) -
         state,
         action,
     )
+    if action != "dismissed" or not _enabled():
+        return
+    try:
+        redis = _redis()
+        key = state_key(user_id, conversation_id)
+        data = await _load(redis, key)
+        if not data:
+            return
+        data["dismissed_turn"] = int(data.get("turn_seq", 0))
+        await _save(redis, key, data, STATE_TTL_SECONDS)
+    except Exception as exc:
+        logger.warning(
+            "next_step.failed stage=record_feedback conversation_id=%s reason=%s",
+            conversation_id,
+            type(exc).__name__,
+        )
 
 
 async def clear_conversation(user_id: str, conversation_id: str) -> None:
     try:
-        await _redis().delete(state_key(user_id, conversation_id))
+        await _redis().delete(
+            state_key(user_id, conversation_id), pending_key(user_id, conversation_id)
+        )
     except Exception as exc:
         logger.warning(
             "next_step.failed stage=clear_conversation conversation_id=%s reason=%s",

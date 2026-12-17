@@ -1,8 +1,9 @@
-"""Pure rules that decide whether and what kind of next-step card to show.
+"""Pure rules for the next-step panel: when it appears, what it recommends, what it offers.
 
-The learner state comes from the EDF snapshot. Only these rules pick the
-category; a model may later reword the card text but never changes the
-category or the prefill.
+The learner state comes from the EDF evaluation of the same conversation. The
+panel always offers the same three options; the state only decides whether the
+panel appears and which option is recommended. A model may name the topic, but
+never changes the options.
 """
 
 from __future__ import annotations
@@ -23,64 +24,73 @@ _STATE_TO_CATEGORY = {
     "MASTERY": NextStepCategory.MOVE_FORWARD,
 }
 
-# Card text and composer prefill. Each prefill carries exactly one intent so the
-# existing teaching-policy classifier can route it to a single learning mode.
+# Option label and composer prefill, without and with a topic. Each prefill
+# carries exactly one intent so the existing teaching-policy classifier can
+# route it to a single learning mode.
 FALLBACK_COPY: dict[NextStepCategory, dict[str, str]] = {
     NextStepCategory.SWITCH_APPROACH: {
-        "text": "好像卡住了，要不要換個方式？先回到前一個概念，用更基礎的例子重新看一次。",
-        "prefill": "可以用更基礎的例子，重新講一次前一個概念嗎？",
+        "text": "換個方式，用更基礎的例子重講一次",
+        "prefill": "可以用更基礎的例子，重新講一次剛剛這個概念嗎？",
     },
     NextStepCategory.TRY_YOURSELF: {
-        "text": "要不要自己試一題？動手做做看最能確認理解。",
+        "text": "自己試一題練習",
         "prefill": "出一題剛剛這個概念的練習題給我，先不要給答案。",
     },
     NextStepCategory.MOVE_FORWARD: {
-        "text": "要不要先做一題檢核，確認這部分真的懂了？",
+        "text": "做一題檢核，確認這部分真的懂了",
         "prefill": "出一題檢核題，確認我真的懂了這部分。",
     },
 }
-
-# Generic words that appear in the fixed copy. A reworded card may use them even
-# when the conversation never did; anything else must come from the conversation.
-GENERIC_TERMS: frozenset[str] = frozenset({
-    "練習", "練習題", "檢核", "檢核題", "概念", "例子", "基礎", "理解", "方式", "換個方式",
-    "前一個", "這部分", "這個", "剛剛", "題目", "一題", "試試", "試一題", "自己", "重新",
-    "確認", "答案", "卡住", "動手", "做做看", "回到", "更基礎", "真的", "懂了", "一次",
-    "要不要", "先", "看看", "部分", "內容", "問題", "觀念", "步驟", "一下", "我們", "你",
-})
+TOPIC_COPY: dict[NextStepCategory, dict[str, str]] = {
+    NextStepCategory.SWITCH_APPROACH: {
+        "text": "換個方式，用更基礎的例子重講「{topic}」",
+        "prefill": "可以用更基礎的例子，重新講一次「{topic}」嗎？",
+    },
+    NextStepCategory.TRY_YOURSELF: {
+        "text": "自己試一題「{topic}」的練習",
+        "prefill": "出一題「{topic}」的練習題給我，先不要給答案。",
+    },
+    NextStepCategory.MOVE_FORWARD: {
+        "text": "做一題檢核，確認真的懂了「{topic}」",
+        "prefill": "出一題檢核題，確認我真的懂了「{topic}」。",
+    },
+}
 
 
 def category_for_state(state: str | None) -> NextStepCategory | None:
     return _STATE_TO_CATEGORY.get(str(state or "").upper())
 
 
-def decide_auto(
+def decide_panel(
     *,
     enabled: bool,
     state: str | None,
-    last_shown_state: str | None,
-    turns_since_shown: int | None,
+    turns_since_dismissed: int | None,
     cooldown: int,
 ) -> NextStepCategory | None:
-    """Return the category for an automatic card, or None.
+    """Return the recommended option when the panel should appear, else None.
 
-    ``turns_since_shown`` is None when no card has been shown in this
-    conversation yet; the first card is not held back by the cooldown.
+    The panel appears after every answer in an eligible state. Dismissing it
+    hides it for the next ``cooldown`` turns; ``turns_since_dismissed`` is None
+    when it was never dismissed in this conversation.
     """
     if not enabled:
         return None
-    category = category_for_state(state)
-    if category is None:
-        return None
-    if last_shown_state and str(state).upper() == str(last_shown_state).upper():
-        return None
-    if turns_since_shown is not None and turns_since_shown < cooldown:
-        return None
-    return category
-
-
-def decide_manual(*, enabled: bool, state: str | None) -> NextStepCategory | None:
-    """The learner asked: ignore cooldown and state change, keep the state rule."""
-    if not enabled:
+    if turns_since_dismissed is not None and turns_since_dismissed <= cooldown:
         return None
     return category_for_state(state)
+
+
+def build_options(recommended: NextStepCategory, topic: str = "") -> list[dict[str, str]]:
+    """Return all options, the recommended one first."""
+    ordered = [recommended, *(item for item in NextStepCategory if item is not recommended)]
+    copy = TOPIC_COPY if topic else FALLBACK_COPY
+    return [
+        {
+            "category": category.value,
+            # str.replace, not str.format: the topic is learner text and may contain braces.
+            "text": copy[category]["text"].replace("{topic}", topic),
+            "prefill": copy[category]["prefill"].replace("{topic}", topic),
+        }
+        for category in ordered
+    ]

@@ -23,7 +23,7 @@ class RuntimeFeatureResponse(BaseModel):
     Attributes:
         conversationHistoryDebugLogs: Whether the browser should emit safe
             diagnostics for conversation history loading and switching.
-        nextStepSuggestion: Whether the dismissible next-step card is enabled.
+        nextStepSuggestion: Whether the dismissible next-step panel is enabled.
 
     Compatibility:
         Field names intentionally use the existing frontend camelCase shape so

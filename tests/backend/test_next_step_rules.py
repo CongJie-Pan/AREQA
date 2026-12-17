@@ -1,14 +1,12 @@
-"""Pure rules for the next-step suggestion card."""
+"""Pure rules for the next-step panel."""
 
 import pytest
 
-from services.next_step.rules import (
-    FALLBACK_COPY,
-    NextStepCategory,
-    category_for_state,
-    decide_auto,
-    decide_manual,
-)
+from services.next_step.rules import NextStepCategory, build_options, decide_panel
+
+
+def _decide(state, *, enabled=True, since=None):
+    return decide_panel(enabled=enabled, state=state, turns_since_dismissed=since, cooldown=3)
 
 
 @pytest.mark.parametrize(
@@ -21,56 +19,37 @@ from services.next_step.rules import (
         ("GIVING_UP", NextStepCategory.SWITCH_APPROACH),
         ("MASTERY", NextStepCategory.MOVE_FORWARD),
         ("CHITCHAT", None),
+        ("SOMETHING_ELSE", None),
+        (None, None),
     ],
 )
-def test_each_state_maps_to_expected_auto_card(state, expected):
-    assert category_for_state(state) is expected
-    assert decide_auto(
-        enabled=True, state=state, last_shown_state=None, turns_since_shown=None, cooldown=3
-    ) is expected
+def test_state_decides_panel_and_recommendation(state, expected):
+    assert _decide(state) is expected
 
 
-def test_unknown_state_shows_nothing():
-    assert category_for_state("SOMETHING_ELSE") is None
-    assert category_for_state(None) is None
+def test_dismissal_hides_the_panel_for_three_turns():
+    assert [_decide("TINKERING", since=turns) is not None for turns in (0, 1, 2, 3, 4)] == [
+        False, False, False, False, True,
+    ]
 
 
-def test_same_state_as_last_shown_is_not_repeated():
-    assert decide_auto(
-        enabled=True, state="TINKERING", last_shown_state="TINKERING", turns_since_shown=10, cooldown=3
-    ) is None
+def test_flag_off_shows_nothing():
+    assert _decide("TINKERING", enabled=False) is None
 
 
-def test_cooldown_blocks_until_three_turns_have_passed():
-    common = dict(enabled=True, state="MASTERY", last_shown_state="TINKERING", cooldown=3)
-    assert decide_auto(turns_since_shown=1, **common) is None
-    assert decide_auto(turns_since_shown=2, **common) is None
-    assert decide_auto(turns_since_shown=3, **common) is NextStepCategory.MOVE_FORWARD
+@pytest.mark.parametrize("recommended", list(NextStepCategory))
+@pytest.mark.parametrize("topic", ["", "病毒起源"])
+def test_every_option_is_offered_once_with_the_recommended_one_first(recommended, topic):
+    options = build_options(recommended, topic)
+    assert options[0]["category"] == recommended.value
+    assert {item["category"] for item in options} == {item.value for item in NextStepCategory}
+    for option in options:
+        assert "{topic}" not in option["text"] + option["prefill"]
+        assert "或" not in option["prefill"]  # one intent per prefill
+        assert "下一個主題" not in option["text"] + option["prefill"]
+        if topic:
+            assert topic in option["text"] and topic in option["prefill"]
 
 
-def test_first_card_is_not_held_back_by_cooldown():
-    assert decide_auto(
-        enabled=True, state="GIVING_UP", last_shown_state=None, turns_since_shown=None, cooldown=3
-    ) is NextStepCategory.SWITCH_APPROACH
-
-
-@pytest.mark.parametrize("state", ["TINKERING", "RUN_REPEAT", "MASTERY"])
-def test_flag_off_shows_nothing(state):
-    assert decide_auto(
-        enabled=False, state=state, last_shown_state=None, turns_since_shown=None, cooldown=3
-    ) is None
-    assert decide_manual(enabled=False, state=state) is None
-
-
-def test_manual_ignores_cooldown_and_repeat_but_keeps_state_rule():
-    assert decide_manual(enabled=True, state="TINKERING") is NextStepCategory.TRY_YOURSELF
-    assert decide_manual(enabled=True, state="CHITCHAT") is None
-
-
-def test_fallback_copy_has_single_intent_prefill_and_no_next_topic_claim():
-    for category in NextStepCategory:
-        copy = FALLBACK_COPY[category]
-        assert copy["text"] and copy["prefill"]
-        assert "或" not in copy["prefill"]
-        assert "下一個主題" not in copy["text"] + copy["prefill"]
-    assert FALLBACK_COPY[NextStepCategory.MOVE_FORWARD]["text"] == "要不要先做一題檢核，確認這部分真的懂了？"
+def test_topic_with_braces_is_inserted_literally():
+    assert "「f{x}」" in build_options(NextStepCategory.TRY_YOURSELF, "f{x}")[0]["prefill"]
