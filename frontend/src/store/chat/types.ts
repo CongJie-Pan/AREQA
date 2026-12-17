@@ -90,6 +90,8 @@ export interface ChatState {
   // Selection/Quote state
   /** Selected text for quoting in ChatInput */
   quotedText: string | null;
+  /** Text an accepted suggestion asks ChatInput to place in the composer; never auto-sent. */
+  composerDraft: string | null;
 
   // Error state
   /** Current error if any */
@@ -187,6 +189,7 @@ export interface ChatActions {
   // Selection/Quote actions
   /** Set text to be quoted in next message */
   setQuotedText: (text: string | null) => void;
+  setComposerDraft: (text: string | null) => void;
 
   // Error handling
   /** Set error state */

@@ -13,7 +13,7 @@ def test_runtime_features_default_shape():
     response = client.get("/api/v1/features")
 
     assert response.status_code == 200
-    assert response.json() == {"conversationHistoryDebugLogs": True}
+    assert response.json() == {"conversationHistoryDebugLogs": True, "nextStepSuggestion": False}
 
 
 def test_runtime_features_follow_backend_settings():
@@ -21,4 +21,12 @@ def test_runtime_features_follow_backend_settings():
         response = client.get("/api/v1/features")
 
     assert response.status_code == 200
-    assert response.json() == {"conversationHistoryDebugLogs": False}
+    assert response.json() == {"conversationHistoryDebugLogs": False, "nextStepSuggestion": False}
+
+
+def test_runtime_features_expose_next_step_flag():
+    with patch("config.settings.enable_next_step_suggestion", True):
+        response = client.get("/api/v1/features")
+
+    assert response.status_code == 200
+    assert response.json()["nextStepSuggestion"] is True

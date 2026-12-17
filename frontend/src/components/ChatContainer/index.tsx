@@ -22,6 +22,8 @@ import { MessageList, collaborativeAuthor } from '@/components/MessageList';
 import type { DisplayMessage } from '@/store/chat/types';
 import { ImageGenerationLoading } from '@/components/MessageList/ImageGenerationLoading';
 import { ChatInput } from '@/components/ChatInput';
+import { NextStepCard } from '@/components/NextStepCard';
+import { useNextStep } from '@/hooks/useNextStep';
 import { HomeWorkspaceSwitch } from '@/components/WorkspaceSwitch';
 import { TopicCardPanel, topicCardStageLabel } from '@/components/TopicCard';
 import { useTopicCard } from '@/hooks/useTopicCard';
@@ -248,6 +250,12 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
   const topicCard = useTopicCard(activeConversationId, isTopicFinder && Boolean(user) && !isEmpty);
   const showTopicCard = isTopicFinder && Boolean(user) && !isEmpty && !gumPanelType && !useAvatarSplitLayout;
   const showTopicCardPane = showTopicCard && !isMobile && isTopicCardPaneOpen;
+
+  // Next-step hint: Chat conversations only, never Topic Finder or a shared copy.
+  const nextStepFlag = useFeatureStore((state) => state.nextStepSuggestion);
+  const nextStepEnabled = nextStepFlag && Boolean(user) && !isTopicFinder && !isEmpty
+    && Boolean(activeConversationId) && !sharedView && !isOpeningShare;
+  const nextStep = useNextStep(activeConversationId, nextStepEnabled);
 
   const toggleLiveTutorMute = useCallback(() => {
     setLiveTutorMuted(!useLiveTutorStore.getState().isMuted);
@@ -1240,6 +1248,9 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
                   />
                 )) : (
                 <div className={cx('areqa-chat-input-area', styles.inputArea)}>
+                  {nextStepEnabled && (
+                    <NextStepCard nextStep={nextStep} disabled={isStreaming || isGeneratingImage} />
+                  )}
                   <ChatInput
                     key={activeConversationId ?? 'new'}
                     onSend={handleSend}

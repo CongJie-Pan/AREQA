@@ -473,6 +473,8 @@ export function ChatInput({
   // Connect to global state for mode togglers
   const quotedText = useChatStore((state) => state.quotedText);
   const setQuotedText = useChatStore((state) => state.setQuotedText);
+  const composerDraft = useChatStore((state) => state.composerDraft);
+  const setComposerDraft = useChatStore((state) => state.setComposerDraft);
   const useWebSearch = useChatStore((state) => state.useWebSearch);
   const toggleWebSearch = useChatStore((state) => state.toggleWebSearch);
   const tutorProfile = useChatStore((state) => state.tutorProfile);
@@ -554,6 +556,22 @@ export function ChatInput({
       document.fonts?.removeEventListener('loadingdone', resize);
     };
   }, [value, dictationState, language, textIndent]);
+
+  // An accepted suggestion only fills the composer; the learner still decides to send.
+  // The text is applied during render (React's "adjust state on change" pattern);
+  // `appliedDraft` resets once the store clears, so the same text can be adopted again.
+  const [appliedDraft, setAppliedDraft] = useState<string | null>(null);
+  if (composerDraft && composerDraft !== appliedDraft) {
+    setAppliedDraft(composerDraft);
+    setValue((current) => (current.trim() ? `${current}\n${composerDraft}` : composerDraft));
+  } else if (!composerDraft && appliedDraft !== null) {
+    setAppliedDraft(null);
+  }
+  useEffect(() => {
+    if (!composerDraft) return;
+    setComposerDraft(null);
+    textareaRef.current?.focus();
+  }, [composerDraft, setComposerDraft]);
 
   // Focus textarea when quotedText changes
   useEffect(() => {

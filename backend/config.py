@@ -198,6 +198,9 @@ class Settings(BaseSettings):
     enable_conversation_history_debug_logs: bool = True
     # Owner-only topic-card event timeline API (GET /research-coach/{id}/card/log) for debugging.
     enable_topic_card_event_log_api: bool = True
+    # Next-step suggestion card (rule-based, dismissible). Off until explicitly enabled.
+    enable_next_step_suggestion: bool = False
+    next_step_cooldown_turns: int = 3
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 

@@ -209,6 +209,11 @@ export type TranslationKey =
   | 'replyPlaceholder'
   | 'thinkingPlaceholder'
   | 'suggestedQuestionsTitle'
+  | 'nextStepButton'
+  | 'nextStepTitle'
+  | 'nextStepAdopt'
+  | 'nextStepDismiss'
+  | 'nextStepNoSuggestion'
   | 'messageTooLong'
   | 'maxAttachments'
   | 'unsupportedAttachment'
@@ -735,6 +740,11 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     replyPlaceholder: '回覆',
     thinkingPlaceholder: '正在努力思考...',
     suggestedQuestionsTitle: '您可能還想了解：',
+    nextStepButton: '下一步？',
+    nextStepTitle: '下一步建議',
+    nextStepAdopt: '採用',
+    nextStepDismiss: '關閉',
+    nextStepNoSuggestion: '目前步調不錯，繼續就好。',
     messageTooLong: '訊息過長。上限為 {maxLength} 個字元。',
     maxAttachments: '每次最多可附加 {count} 個檔案。',
     unsupportedAttachment: '僅支援 PNG、JPEG、WEBP、GIF、PDF、TXT 與 Markdown 檔案。',
@@ -1235,6 +1245,11 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     replyPlaceholder: '回复',
     thinkingPlaceholder: '正在努力思考...',
     suggestedQuestionsTitle: '您可能还想了解：',
+    nextStepButton: '下一步？',
+    nextStepTitle: '下一步建议',
+    nextStepAdopt: '采用',
+    nextStepDismiss: '关闭',
+    nextStepNoSuggestion: '目前步调不错，继续就好。',
     messageTooLong: '讯息过长。上限为 {maxLength} 个字符。',
     maxAttachments: '每次最多可附加 {count} 个文件。',
     unsupportedAttachment: '仅支持 PNG、JPEG、WEBP、GIF、PDF、TXT 与 Markdown 文件。',
@@ -1735,6 +1750,11 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     replyPlaceholder: 'Reply',
     thinkingPlaceholder: 'Thinking...',
     suggestedQuestionsTitle: 'You may also want to know:',
+    nextStepButton: 'Next step?',
+    nextStepTitle: 'Next-step suggestion',
+    nextStepAdopt: 'Use it',
+    nextStepDismiss: 'Dismiss',
+    nextStepNoSuggestion: 'Your pace looks good. Keep going.',
     messageTooLong: 'Message is too long. Limit: {maxLength} characters.',
     maxAttachments: 'You can attach up to {count} files at a time.',
     unsupportedAttachment: 'Only PNG, JPEG, WEBP, GIF, PDF, TXT, and Markdown files are supported.',

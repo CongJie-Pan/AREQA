@@ -52,6 +52,7 @@ export const useFeatureStore = create<FeatureState>((set, get) => ({
       });
       logger.info('features.runtime_loaded', {
         conversationHistoryDebugLogs: flags.conversationHistoryDebugLogs,
+        nextStepSuggestion: flags.nextStepSuggestion,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

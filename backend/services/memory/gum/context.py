@@ -201,8 +201,25 @@ async def async_evaluate_and_update_state(
         # State evaluation must not summon avatars or affect chat persona.
         # Conversation-scoped roleplay is handled only by explicit chat commands in OrchestrationService.
         if state_res.get("trigger_proactive"):
-            # No proactive consumer remains; keep the EDF signal observable in logs only.
             logger.info("gum.proactive_trigger_requested")
+
+        # The next-step card is a dismissible UI hint keyed by conversation; it
+        # must never break or delay the EDF snapshot it follows.
+        if conversation_id:
+            try:
+                from services.next_step.service import on_learner_state
+
+                await on_learner_state(
+                    user_id,
+                    conversation_id,
+                    state_res.get("learner_state", "STARTING"),
+                    trigger_proactive=bool(state_res.get("trigger_proactive")),
+                    client=client,
+                    model=model,
+                    recent_messages=chat_history if isinstance(chat_history, list) else None,
+                )
+            except Exception as exc:
+                logger.warning("next_step.hook_failed reason=%s", type(exc).__name__)
 
         # EDF evaluates the learner state only. It must never promote an
         # assistant-generated inference into durable user memory.

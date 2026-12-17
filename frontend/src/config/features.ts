@@ -8,10 +8,13 @@
 
 export interface RuntimeFeatureFlags {
   conversationHistoryDebugLogs: boolean;
+  /** Dismissible next-step suggestion card (backend `ENABLE_NEXT_STEP_SUGGESTION`). */
+  nextStepSuggestion: boolean;
 }
 
 export const disabledRuntimeFeatureFlags: RuntimeFeatureFlags = {
   conversationHistoryDebugLogs: false,
+  nextStepSuggestion: false,
 };
 
 export function normalizeRuntimeFeatureFlags(payload: unknown): RuntimeFeatureFlags {
@@ -21,5 +24,6 @@ export function normalizeRuntimeFeatureFlags(payload: unknown): RuntimeFeatureFl
 
   return {
     conversationHistoryDebugLogs: source.conversationHistoryDebugLogs === true,
+    nextStepSuggestion: source.nextStepSuggestion === true,
   };
 }

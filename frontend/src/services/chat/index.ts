@@ -34,6 +34,7 @@ import { answerBlocksForEditedContent, persistentAnswerBlocks } from '@/utils/an
 import { logger } from '@/utils/logger';
 import { authenticatedFetch } from '@/services/authenticatedFetch';
 import { generateConversationImage, regenerateConversationImage } from '@/services/generatedImages';
+import { clearNextStepState } from '@/services/nextStep';
 
 /**
  * Active abort controller for the current stream
@@ -1204,6 +1205,8 @@ export async function deleteConversation(conversationId: string): Promise<void> 
 
   // Delete conversation (this will update activeConversationId to null if it was active)
   await conversationStore.deleteConversation(conversationId);
+  // Server-side next-step card state goes with the conversation (fire-and-forget).
+  clearNextStepState(conversationId);
 
   // Double check cleanup if it was the active conversation
   if (wasActiveConversation) {

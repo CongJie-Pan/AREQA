@@ -45,6 +45,7 @@ const initialState = {
   currentCitations: [] as string[],
   currentAnswerBlocks: [] as AnswerBlock[],
   quotedText: null as string | null,
+  composerDraft: null as string | null,
   error: null as Error | null,
   tokenUsage: null as { promptTokens?: number; completionTokens?: number; totalTokens?: number } | null,
   useRag: false,
@@ -421,6 +422,10 @@ export const useChatStore = create<ChatStore>((set) => ({
    */
   setQuotedText: (text: string | null) => {
     set({ quotedText: text });
+  },
+
+  setComposerDraft: (text: string | null) => {
+    set({ composerDraft: text });
   },
 
   // Error handling

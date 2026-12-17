@@ -152,3 +152,49 @@ async def test_stream_graceful_fallback_without_unbound_full_content(mock_openai
             assert "生成回答時發生錯誤" in content_str
             assert "Mocked API Timeout Error" not in content_str
             assert "[DONE]" in content_str
+
+
+def _state_client(state):
+    mock_resp = MagicMock()
+    mock_resp.choices = [MagicMock()]
+    mock_resp.choices[0].message.content = json.dumps(
+        {"learner_state": state, "pedagogical_strategy": "s", "trigger_proactive": True}
+    )
+    client = MagicMock()
+    client.chat.completions.create = AsyncMock(return_value=mock_resp)
+    return client
+
+
+@pytest.mark.asyncio
+async def test_edf_snapshot_feeds_next_step_hook_with_conversation(tmp_store):
+    store, fake_r = tmp_store
+    hook = AsyncMock()
+    history = [{"role": "user", "content": "q"}]
+    with patch("services.next_step.service.on_learner_state", hook):
+        await async_evaluate_and_update_state(
+            _state_client("TINKERING"), "m", history, conversation_id="conv-1"
+        )
+    hook.assert_awaited_once()
+    args, kwargs = hook.await_args
+    assert args == ("default_user", "conv-1", "TINKERING")
+    assert kwargs["trigger_proactive"] is True
+    assert kwargs["recent_messages"] == history
+
+
+@pytest.mark.asyncio
+async def test_next_step_hook_failure_does_not_break_edf_snapshot(tmp_store):
+    store, fake_r = tmp_store
+    with patch("services.next_step.service.on_learner_state", AsyncMock(side_effect=RuntimeError("x"))):
+        await async_evaluate_and_update_state(
+            _state_client("MASTERY"), "m", [], conversation_id="conv-1"
+        )
+    hot = json.loads(await fake_r.get("areqa:hot_memory:default_user"))
+    assert hot["current_learner_state"] == "MASTERY"
+
+
+@pytest.mark.asyncio
+async def test_next_step_hook_skipped_without_conversation(tmp_store):
+    hook = AsyncMock()
+    with patch("services.next_step.service.on_learner_state", hook):
+        await async_evaluate_and_update_state(_state_client("MASTERY"), "m", [])
+    hook.assert_not_awaited()

@@ -304,6 +304,9 @@ class MemoryStore(MemoryStoreBehaviorMixin, MemoryStoreCandidateMixin):
         await self.redis.delete(f"areqa:working_memory:{user_id}")
         await self.redis.delete(f"areqa:behavior_signals:{user_id}")
         await self.redis.delete(f"areqa:cold_candidates:{user_id}")
+        from services.next_step.service import clear_user as clear_next_step_state
+
+        await clear_next_step_state(user_id, self.redis)
         await self.redis.set(f"areqa:user_profile:{user_id}", json.dumps({
             "name": user_id,
             "explicit_memories": [],

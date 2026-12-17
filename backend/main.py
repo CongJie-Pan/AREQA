@@ -199,6 +199,7 @@ try:
     from app.routes.realtime import router as realtime_router
     from app.routes.generated_images import router as generated_images_router
     from app.routes.research_coach import router as research_coach_router
+    from app.routes.next_step import router as next_step_router
     from app.routes.projects import router as projects_router
     from app.routes.stream import (
         router as stream_router,
@@ -233,6 +234,7 @@ except ModuleNotFoundError:
     from backend.app.routes.realtime import router as realtime_router
     from backend.app.routes.generated_images import router as generated_images_router
     from backend.app.routes.research_coach import router as research_coach_router
+    from backend.app.routes.next_step import router as next_step_router
     from backend.app.routes.projects import router as projects_router
     from backend.app.routes.stream import (
         router as stream_router,
@@ -255,6 +257,7 @@ app.include_router(diagnostics_router)
 app.include_router(realtime_router)
 app.include_router(generated_images_router)
 app.include_router(research_coach_router)
+app.include_router(next_step_router)
 app.include_router(projects_router)
 app.include_router(stream_router)
 app.include_router(title_router)
@@ -278,12 +281,15 @@ async def get_runtime_features() -> RuntimeFeatureResponse:
     conversation_history_debug_logs = bool(
         settings.enable_conversation_history_debug_logs
     )
+    next_step_suggestion = bool(settings.enable_next_step_suggestion)
     logger.info(
-        "features.runtime_served conversation_history_debug_logs=%s",
+        "features.runtime_served conversation_history_debug_logs=%s next_step_suggestion=%s",
         conversation_history_debug_logs,
+        next_step_suggestion,
     )
     return RuntimeFeatureResponse(
         conversationHistoryDebugLogs=conversation_history_debug_logs,
+        nextStepSuggestion=next_step_suggestion,
     )
 
 from services.attachments.parsing import MAX_TOTAL_ATTACHMENT_BYTES
