@@ -55,3 +55,13 @@ async def test_recent_topics_reach_the_prompt_only_when_there_are_any():
     first, second = (call.kwargs["messages"][0]["content"] for call in client.chat.completions.create.await_args_list)
     assert "最近已經推薦過" not in first
     assert "最近已經推薦過：病毒。" in second
+
+
+@pytest.mark.asyncio
+async def test_stuck_prompt_asks_for_the_concept_the_learner_is_stuck_on():
+    client = _client("退化假說")
+    await find_topic(client, "m", MESSAGES, stuck=True)
+    await find_topic(client, "m", MESSAGES)
+    stuck, normal = (call.kwargs["messages"][0]["content"] for call in client.chat.completions.create.await_args_list)
+    assert "「最近一則訊息」正在卡住的概念" in stuck
+    assert "卡住" not in normal

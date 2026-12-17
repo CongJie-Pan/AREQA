@@ -14,7 +14,7 @@ import logging
 import time
 from typing import Any
 
-from services.next_step.rules import build_action, category_for_state, is_awaiting_answer
+from services.next_step.rules import NextStepCategory, build_action, category_for_state, is_awaiting_answer
 from services.next_step.topic import find_topic
 
 logger = logging.getLogger(__name__)
@@ -112,10 +112,15 @@ async def on_learner_state(
         else:
             rotation[category.value] = variant + 1
             await _save(redis, rotation_key(user_id), rotation, STATE_TTL_SECONDS)
-            topic, fallback_reason = await find_topic(client, model, recent_messages, topics)
+            # A stuck learner needs the same concept again, not a different one.
+            stuck = category is NextStepCategory.SWITCH_APPROACH
+            topic, fallback_reason = await find_topic(
+                client, model, recent_messages, [] if stuck else topics, stuck=stuck
+            )
             if topic:
                 topics = [*(item for item in topics if item != topic), topic][-MAX_RECENT_TOPICS:]
                 await _save(redis, key, {"turn_seq": turn, "topics": topics}, STATE_TTL_SECONDS)
+        variant_label = "hint" if awaiting_answer else variant % 3
         phrased = "hint" if awaiting_answer else "llm" if topic else "fallback"
         if phrased in _phrase_counts:
             _phrase_counts[phrased] += 1
@@ -127,6 +132,9 @@ async def on_learner_state(
                     **build_action(category, topic, variant=variant, awaiting_answer=awaiting_answer),
                     "state": str(learner_state),
                 },
+                # Log labels for next_step.served; not returned to the client.
+                "variant": variant_label,
+                "phrased": phrased,
                 "turn": turn,
                 "staged_at": time.time(),
             },
@@ -138,7 +146,7 @@ async def on_learner_state(
             conversation_id,
             learner_state,
             category.value,
-            "hint" if awaiting_answer else variant % 3,
+            variant_label,
             phrased,
             fallback_reason or "none",
             bool(trigger_proactive),
@@ -186,7 +194,17 @@ async def get_suggestion(
                 "next_step.discarded conversation_id=%s reason=%s", conversation_id, reason
             )
             return None
-        return pending["suggestion"]
+        suggestion = pending["suggestion"]
+        # Denominator of the adoption rate: next_step.feedback action=adopted / next_step.served.
+        logger.info(
+            "next_step.served conversation_id=%s category=%s state=%s variant=%s phrased=%s",
+            conversation_id,
+            suggestion["category"],
+            suggestion["state"],
+            pending.get("variant", "unknown"),
+            pending.get("phrased", "unknown"),
+        )
+        return suggestion
     except Exception as exc:
         logger.warning(
             "next_step.failed stage=get_suggestion conversation_id=%s reason=%s",

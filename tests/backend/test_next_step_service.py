@@ -109,6 +109,37 @@ async def test_recent_topics_are_passed_on_so_another_concept_is_preferred(redis
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["RUN_REPEAT", "GIVING_UP"])
+async def test_stuck_learner_keeps_the_concept_they_are_stuck_on(redis, state):
+    find = AsyncMock(return_value=("退化假說", ""))
+    with patch.object(next_step, "find_topic", find):
+        await _turn("TINKERING")
+        await _turn(state)
+        await _turn("MASTERY")
+    assert [call.args[3] for call in find.await_args_list] == [[], [], ["退化假說"]]
+    assert [call.kwargs["stuck"] for call in find.await_args_list] == [False, True, False]
+
+
+@pytest.mark.asyncio
+async def test_served_is_logged_once_per_handed_out_action_without_text(redis, caplog):
+    with patch.object(next_step, "find_topic", AsyncMock(return_value=("先驗機率", ""))), \
+            caplog.at_level(logging.INFO, logger=next_step.__name__):
+        await _turn("RUN_REPEAT")
+        action = await _read()
+        assert await _read() is None  # already handed out
+        await _turn("RUN_REPEAT")
+        with patch.object(next_step.time, "time", return_value=time.time() + 25):
+            assert await _read(max_age_seconds=5) is None  # discarded, not served
+    served = [r.getMessage() for r in caplog.records if r.getMessage().startswith("next_step.served")]
+    assert served == [
+        "next_step.served conversation_id=c1 category=SWITCH_APPROACH state=RUN_REPEAT variant=0 phrased=llm"
+    ]
+    assert set(action) == {"category", "text", "message", "state"}
+    logs = "\n".join(r.getMessage() for r in caplog.records)
+    assert not any(text in logs for text in ("先驗機率", action["text"], action["message"]))
+
+
+@pytest.mark.asyncio
 async def test_after_choosing_practice_the_next_action_is_a_hint(redis):
     await _turn("TINKERING")
     chosen = (await _read())["message"]
