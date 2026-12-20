@@ -10,6 +10,7 @@ from time import perf_counter
 from openai import AsyncOpenAI
 
 from config import settings
+from services.query_policy.decisions_api import decide
 from services.query_policy.models import (
     AttachmentReason,
     AttachmentTask,
@@ -19,8 +20,6 @@ from services.query_policy.models import (
 from services.query_policy.pdf_guardrails import _pdf_auto_explain_policy_from
 
 logger = logging.getLogger(__name__)
-JEV_MODEL = "typesafe/jev-1.14"
-JEV_ENDPOINT = "https://openrouter.ai/api/alpha/decisions"
 LABELS = {
     "overview": (
         "An introduction, explanation, or summary of the entire available paper. Only when the upload is a "
@@ -32,9 +31,11 @@ LABELS = {
 }
 
 
-async def classify_jev(
+async def classify_paper_intent(
     client: AsyncOpenAI, message: str, context: str, inventory: dict[str, int] | None = None,
 ) -> str:
+    """Ask the decision model which paper intent the latest message has."""
+
     state: dict[str, object] = {
         "pdf_available": True,
         "previous_topic": context[:500],
@@ -43,25 +44,18 @@ async def classify_jev(
     if inventory:
         # Counts only: file names are learner-authored and never sent here.
         state["attachment_inventory"] = inventory
-    response = await client.with_options(max_retries=0).post(
-        JEV_ENDPOINT,
-        cast_to=object,
-        body={
-            "model": JEV_MODEL,
-            "state": state,
-            "questions": {
-                "paper_intent": {
-                    "type": "choice",
-                    "instructions": "Classify the latest user's intent using the supplied conversation state.",
-                    "criteria": LABELS,
-                },
+    choices = await decide(
+        client,
+        state,
+        {
+            "paper_intent": {
+                "type": "choice",
+                "instructions": "Classify the latest user's intent using the supplied conversation state.",
+                "criteria": LABELS,
             },
         },
     )
-    label = response["answers"]["paper_intent"]["choice"]
-    if not isinstance(label, str) or label not in LABELS:
-        raise ValueError("Unexpected paper intent")
-    return label
+    return choices["paper_intent"]
 
 
 async def classify_pdf_response_policy(
@@ -79,21 +73,21 @@ async def classify_pdf_response_policy(
     started_at = perf_counter()
     try:
         label = await asyncio.wait_for(
-            classify_jev(client, message, context if isinstance(context, str) else "", inventory),
+            classify_paper_intent(client, message, context if isinstance(context, str) else "", inventory),
             timeout=max(settings.pdf_intent_classifier_timeout_ms, 1) / 1000,
         )
     except asyncio.TimeoutError:
         logger.warning(
-            "paper.intent_jev_timeout conversation_id=%s duration_ms=%.1f",
+            "paper.intent_decision_timeout conversation_id=%s duration_ms=%.1f",
             conversation_id, (perf_counter() - started_at) * 1000,
         )
         raise
     except Exception as exc:
-        logger.warning("paper.intent_jev_failed reason=%s", type(exc).__name__)
+        logger.warning("paper.intent_decision_failed reason=%s", type(exc).__name__)
         return policy
 
     logger.info(
-        "paper.intent_jev_selected label=%s conversation_id=%s duration_ms=%.1f",
+        "paper.intent_decision_selected label=%s conversation_id=%s duration_ms=%.1f",
         label, conversation_id, (perf_counter() - started_at) * 1000,
     )
     if label == "overview":

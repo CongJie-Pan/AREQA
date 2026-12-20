@@ -1,9 +1,15 @@
-"""Classify the EDF teaching decision through OpenRouter's Decisions API (Jev).
+"""Classify the EDF teaching decision through OpenRouter's Decisions API.
 
-Jev answers a few choice questions in one call; the remaining ResponsePolicy
-fields follow deterministically from the same rules the EDF classifier prompt
-states. Only coherent mode/action pairs are offered, so a PRACTICE turn cannot
-come back with an action that completes the learner's step.
+The decision model (``MODEL_DECISION``) answers a few choice questions; the
+remaining ResponsePolicy fields follow deterministically from the same rules
+the EDF classifier prompt states. Only coherent mode/action pairs are offered,
+so a PRACTICE turn cannot come back with an action that completes the
+learner's step.
+
+With ``ENABLE_BRIDGE_DECISION`` the decision follows Bridge's order in two
+calls: step A (learner_diagnosis) with the other context fields first, then
+steps B (teaching_move) and C (intention) with A in the state. The Decisions
+API returns choices only, so there is no decision_reason on this path.
 """
 
 from __future__ import annotations
@@ -11,12 +17,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from config import settings
 from services.query_policy.models import (
     AnswerDepth,
     AttachmentReason,
     AttachmentTask,
+    LEARNER_DIAGNOSIS_DEFINITIONS,
+    TEACHING_INTENTION_DEFINITIONS,
     EvidenceMode,
     FollowupMode,
+    LearnerDiagnosis,
     LearningMode,
     LearningTechnique,
     PedagogicalAction,
@@ -24,10 +34,11 @@ from services.query_policy.models import (
     ResponseStructure,
     ResponseTone,
     TaskIntent,
+    TeachingIntention,
     VisualReason,
     VisualSupport,
 )
-from services.query_policy.paper_intent import JEV_ENDPOINT, JEV_MODEL
+from services.query_policy.decisions_api import decide
 
 TEACHING_MOVES = {
     "REFERENCE_ANSWER": "Definition, fact, summary or self-study lookup; answer directly. Also greetings, thanks and small talk.",
@@ -81,9 +92,35 @@ QUESTIONS = {
 }
 
 
+DIAGNOSIS_QUESTION = {
+    "learner_diagnosis": {
+        "type": "choice",
+        "instructions": (
+            "Bridge step A: what understanding state does the latest user message show? Diagnose only when it "
+            "contains an attempt at an answer or a statement of the learner's own understanding; plain questions, "
+            "lookups, requests and chit-chat are NO_ATTEMPT."
+        ),
+        "criteria": {name: text[0].upper() + text[1:] for name, text in LEARNER_DIAGNOSIS_DEFINITIONS.items()},
+    },
+}
+INTENTION_QUESTION = {
+    "intention": {
+        "type": "choice",
+        "instructions": (
+            "Bridge step C: what is the purpose of the chosen tutoring move for this learner this turn? "
+            "Choose what fits the learner_diagnosis in the state; do not map one diagnosis to one purpose by habit."
+        ),
+        "criteria": {name: text[0].upper() + text[1:] for name, text in TEACHING_INTENTION_DEFINITIONS.items()},
+    },
+}
+# Step A's call: everything except the tutoring move, which must wait for A.
+_STEP_A_QUESTIONS = DIAGNOSIS_QUESTION | {name: q for name, q in QUESTIONS.items() if name != "teaching_move"}
+_STEP_BC_QUESTIONS = {"teaching_move": QUESTIONS["teaching_move"]} | INTENTION_QUESTION
+
+
 @dataclass(frozen=True, slots=True)
 class TeachingDecision:
-    """Raw Jev labels; every value is one of the offered choices."""
+    """Raw decision labels; every value is one of the offered choices."""
 
     teaching_move: str
     task_intent: str
@@ -91,6 +128,8 @@ class TeachingDecision:
     visual_support: str
     evidence_mode: str
     learning_technique: str
+    learner_diagnosis: str = LearnerDiagnosis.NO_ATTEMPT.value
+    intention: str | None = None
 
     @property
     def learning_mode(self) -> str:
@@ -98,7 +137,7 @@ class TeachingDecision:
 
 
 def previous_turn(messages: list[dict[str, Any]]) -> str:
-    """Return the message before the latest user turn, the only history Jev receives."""
+    """Return the message before the latest user turn, the only history the decision model receives."""
 
     current = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), 0)
     previous = messages[current - 1] if current > 0 else {}
@@ -106,27 +145,33 @@ def previous_turn(messages: list[dict[str, Any]]) -> str:
     return content if isinstance(content, str) else ""
 
 
-async def classify_teaching_decision(client: Any, message: str, context: str) -> TeachingDecision:
-    """Ask Jev for the teaching decision.
+async def classify_teaching_decision(
+    client: Any, message: str, context: str, *, bridge: bool | None = None,
+) -> TeachingDecision:
+    """Ask the decision model for the teaching decision.
+
+    Args:
+        client: OpenRouter-compatible client.
+        message: Latest user message; sent to the provider, never logged.
+        context: The turn before it (see ``previous_turn``).
+        bridge: Override for ``ENABLE_BRIDGE_DECISION``; ``None`` reads settings.
 
     Raises:
         ValueError: When an answer is not one of the offered choices.
     """
 
-    response = await client.with_options(max_retries=0).post(
-        JEV_ENDPOINT,
-        cast_to=object,
-        body={
-            "model": JEV_MODEL,
-            "state": {"latest_user_message": message[:4000], "previous_topic": context[:500]},
-            "questions": QUESTIONS,
-        },
+    state: dict[str, Any] = {"latest_user_message": message[:4000], "previous_topic": context[:500]}
+    if not (settings.enable_bridge_decision if bridge is None else bridge):
+        return TeachingDecision(**await decide(client, state, QUESTIONS))
+    step_a = await decide(client, state, _STEP_A_QUESTIONS)
+    diagnosis = step_a["learner_diagnosis"]
+    # Bridge: B and C are chosen knowing A, so A goes into the second call's state.
+    step_bc = await decide(
+        client,
+        state | {"learner_diagnosis": f"{diagnosis}: {LEARNER_DIAGNOSIS_DEFINITIONS[diagnosis]}"},
+        _STEP_BC_QUESTIONS,
     )
-    answers = {name: response["answers"][name]["choice"] for name in QUESTIONS}
-    for name, label in answers.items():
-        if label not in QUESTIONS[name]["criteria"]:
-            raise ValueError("Unexpected teaching decision")
-    return TeachingDecision(**answers)
+    return TeachingDecision(**step_a, **step_bc)
 
 
 def policy_from_decision(decision: TeachingDecision) -> ResponsePolicy:
@@ -134,6 +179,15 @@ def policy_from_decision(decision: TeachingDecision) -> ResponsePolicy:
 
     mode = LearningMode(decision.learning_mode)
     action = PedagogicalAction(decision.teaching_move.split("_", 1)[1])
+    diagnosis = LearnerDiagnosis(decision.learner_diagnosis)
+    intention = TeachingIntention(decision.intention) if decision.intention else None
+    # The Bridge guardrail runs again later; applying it here keeps the derived
+    # followup and legacy fields consistent with the action actually served.
+    if mode is LearningMode.REFERENCE:
+        diagnosis = LearnerDiagnosis.NO_ATTEMPT
+    elif diagnosis is LearnerDiagnosis.NOT_SURE:
+        action = PedagogicalAction.DIAGNOSTIC_QUESTION
+        intention = TeachingIntention.DIAGNOSE
     intent = TaskIntent(decision.task_intent)
     depth = AnswerDepth(decision.answer_depth)
     visual = VisualSupport(decision.visual_support)
@@ -185,4 +239,6 @@ def policy_from_decision(decision: TeachingDecision) -> ResponsePolicy:
         attachment_task=AttachmentTask.NONE,
         attachment_reason=AttachmentReason.NO_ATTACHMENT,
         legacy_policy=legacy,
+        learner_diagnosis=diagnosis,
+        intention=intention,
     )

@@ -166,6 +166,33 @@ class TeachingIntention(str, Enum):
     MOTIVATE = "MOTIVATE"
 
 
+# One-line definitions shared by the chat classifier prompt and the decision
+# model's choice criteria, so both backends judge A and C the same way.
+LEARNER_DIAGNOSIS_DEFINITIONS = {
+    "NO_ATTEMPT": "the latest message makes no attempt and states no understanding of its own.",
+    "GUESS": "the learner seems to guess or shows no real grasp of the idea.",
+    "MISREAD_TASK": "the learner misread or misinterpreted what the question or task asks.",
+    "CONCEPT_CONFUSION": "the learner mixes up or misapplies a concept, definition, or rule.",
+    "PARTIAL": "the learner has the right idea but has not got all the way there.",
+    "IMPRECISE": "the answer is essentially right but not precise or complete enough in wording, notation, or form.",
+    "LOGIC_GAP": "a reasoning step is missing, skipped, or does not follow, even if the conclusion may be right.",
+    "WEAK_EVIDENCE": "a claim or interpretation is asserted without enough evidence, data, or textual support.",
+    "OVERSIMPLIFIED_CAUSE": "the learner reduces a phenomenon with several causes to a single cause.",
+    "CORRECT": "the attempt or stated understanding is correct.",
+    "NOT_SURE": "the learner made an attempt, but its state cannot be determined from the message. Use sparingly.",
+}
+TEACHING_INTENTION_DEFINITIONS = {
+    "PROVIDE_INFO": "give the information the learner asked for.",
+    "DIAGNOSE": "find out what the learner understands or where the mistake comes from.",
+    "ELICIT_REASONING": "get the learner to explain or elaborate their own reasoning.",
+    "HINT_AT_GAP": "point toward the gap or mistake without fixing it for them.",
+    "CORRECT_MISCONCEPTION": "correct or clarify a specific misunderstanding.",
+    "BUILD_UNDERSTANDING": "help the learner understand the concept, topic, or solution method.",
+    "SUPPORT_THINKING": "support the learner while they keep thinking or solving.",
+    "CONFIRM_PROGRESS": "signal whether the learner has solved it or is on track.",
+    "MOTIVATE": "encourage the learner and keep them engaged.",
+}
+
 DECISION_REASON_MAX_CHARS = 40
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 

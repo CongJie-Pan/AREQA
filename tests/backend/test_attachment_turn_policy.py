@@ -28,7 +28,7 @@ TEACHING = replace(
 )
 
 
-def jev_client(label="overview", delay=0.0):
+def intent_client(label="overview", delay=0.0):
     async def post(*_args, **_kwargs):
         await asyncio.sleep(delay)
         return {"answers": {"paper_intent": {"choice": label}}}
@@ -51,11 +51,11 @@ async def run(client, dialogue_classifier):
 
 
 @pytest.mark.asyncio
-async def test_merges_teaching_from_edf_and_attachment_task_from_jev(caplog):
+async def test_merges_teaching_from_edf_and_attachment_task_from_intent_decision(caplog):
     caplog.set_level(logging.INFO)
     edf = AsyncMock(return_value=TEACHING)
 
-    policy = await run(jev_client("overview"), edf)
+    policy = await run(intent_client("overview"), edf)
 
     assert policy.attachment_task is AttachmentTask.PAPER_AUTO_EXPLAIN
     assert policy.learning_mode is LearningMode.PRACTICE
@@ -63,9 +63,9 @@ async def test_merges_teaching_from_edf_and_attachment_task_from_jev(caplog):
     edf.assert_awaited_once()
     assert edf.await_args.kwargs == {"has_pdf_attachment": True, "pdf_attachment_count": 1}
     timing = next(r.getMessage() for r in caplog.records if "attachment_policy_timing" in r.getMessage())
-    assert "jev_status=ok" in timing and "edf_status=ok" in timing
-    assert "jev_ms=" in timing and "edf_ms=" in timing and "parallel_wall_ms=" in timing
-    assert "teaching_source=edf attachment_source=jev" in timing
+    assert "intent_status=ok" in timing and "edf_status=ok" in timing
+    assert "intent_ms=" in timing and "edf_ms=" in timing and "parallel_wall_ms=" in timing
+    assert "teaching_source=edf attachment_source=intent" in timing
     assert "帶我看這篇論文" not in caplog.text
 
 
@@ -78,30 +78,30 @@ async def test_runs_both_classifiers_in_parallel_not_in_sequence():
     with patch.object(settings, "pdf_intent_classifier_timeout_ms", 1000), \
          patch.object(settings, "policy_classifier_timeout_ms", 1000):
         started = asyncio.get_running_loop().time()
-        await run(jev_client(delay=0.15), slow_edf)
+        await run(intent_client(delay=0.15), slow_edf)
         elapsed = asyncio.get_running_loop().time() - started
 
     assert elapsed < 0.28
 
 
 @pytest.mark.asyncio
-async def test_edf_timeout_keeps_jev_decision_with_default_teaching(caplog):
+async def test_edf_timeout_keeps_intent_decision_with_default_teaching(caplog):
     caplog.set_level(logging.INFO)
 
     async def hung_edf(*_args, **_kwargs):
         await asyncio.sleep(5)
 
     with patch.object(settings, "policy_classifier_timeout_ms", 20):
-        policy = await run(jev_client("targeted"), hung_edf)
+        policy = await run(intent_client("targeted"), hung_edf)
 
     assert policy.attachment_task is AttachmentTask.PAPER_TARGETED_QA
     assert policy.learning_mode is default_response_policy().learning_mode
     assert "edf_status=timeout" in caplog.text
-    assert "teaching_source=default attachment_source=jev" in caplog.text
+    assert "teaching_source=default attachment_source=intent" in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_jev_failure_keeps_edf_teaching(caplog):
+async def test_intent_failure_keeps_edf_teaching(caplog):
     caplog.set_level(logging.INFO)
     client = MagicMock()
     client.with_options.return_value = SimpleNamespace(post=AsyncMock(side_effect=RuntimeError("down")))
@@ -121,7 +121,7 @@ async def test_timing_is_logged_even_when_the_caller_gives_up(caplog):
         await asyncio.sleep(5)
 
     with patch.object(settings, "policy_classifier_timeout_ms", 5000):
-        task = asyncio.create_task(run(jev_client(), hung_edf))
+        task = asyncio.create_task(run(intent_client(), hung_edf))
         await asyncio.sleep(0.05)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

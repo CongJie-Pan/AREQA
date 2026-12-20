@@ -1,6 +1,5 @@
-"""Jev teaching decision mapping and the gemini / jev / shadow policy backends."""
+"""Decision-model teaching decision, Bridge two-call order, and the gemini / decision backends."""
 
-import asyncio
 import logging
 from unittest.mock import AsyncMock, MagicMock
 
@@ -20,9 +19,12 @@ from services.query_policy.models import (
     VisualSupport,
     default_response_policy,
 )
-from services.query_policy.paper_intent import JEV_ENDPOINT, JEV_MODEL
+from services.query_policy.decisions_api import DECISIONS_ENDPOINT
+from services.query_policy.models import LearnerDiagnosis, TeachingIntention
 from services.query_policy.policy_backend import classify_with_backend
-from services.query_policy.teaching_jev import (
+from services.query_policy.teaching_decision import (
+    DIAGNOSIS_QUESTION,
+    INTENTION_QUESTION,
     QUESTIONS,
     TEACHING_MOVES,
     TeachingDecision,
@@ -32,21 +34,32 @@ from services.query_policy.teaching_jev import (
 )
 
 SECRET = "PRIVATE_LEARNER_TEXT"
-REAL_STORE = policy_backend._store
 
 
 def _decision(move="PRACTICE_HINT", intent="ANSWER_EXAM", depth="SCAFFOLDED", visual="NONE", evidence="NONE", technique="NONE"):
     return TeachingDecision(move, intent, depth, visual, evidence, technique)
 
 
-def _jev_client(**overrides):
+def _decision_client(**overrides):
+    """A client whose decision model answers whichever questions each call asks."""
+
     answers = {"teaching_move": "PRACTICE_HINT", "task_intent": "ANSWER_EXAM", "answer_depth": "DIRECT",
-               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE", **overrides}
+               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE",
+               "learner_diagnosis": "PARTIAL", "intention": "HINT_AT_GAP", **overrides}
+
+    async def post(*_args, body, **_kwargs):
+        return {"answers": {name: {"choice": answers[name]} for name in body["questions"]}}
+
     client = MagicMock()
-    client.with_options.return_value.post = AsyncMock(
-        return_value={"answers": {name: {"choice": label} for name, label in answers.items()}},
-    )
+    client.with_options.return_value.post = AsyncMock(side_effect=post)
     return client
+
+
+@pytest.fixture(autouse=True)
+def bridge_off(monkeypatch):
+    """Most tests pin the single-call path; Bridge tests turn it on explicitly."""
+
+    monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", False)
 
 
 @pytest.mark.parametrize("move", sorted(TEACHING_MOVES))
@@ -112,15 +125,15 @@ def test_previous_turn_is_the_message_before_the_latest_user_turn():
 
 @pytest.mark.asyncio
 async def test_teaching_decision_sends_only_bounded_message_and_topic():
-    client = _jev_client()
+    client = _decision_client()
 
     decision = await classify_teaching_decision(client, "x" * 5000, "y" * 900)
 
     client.with_options.assert_called_once_with(max_retries=0)
     post = client.with_options.return_value.post
-    assert post.await_args.args == (JEV_ENDPOINT,)
+    assert post.await_args.args == (DECISIONS_ENDPOINT,)
     body = post.await_args.kwargs["body"]
-    assert body["model"] == JEV_MODEL
+    assert body["model"] == runtime_config.settings.model_decision == "google/gemini-decision-2"
     assert body["state"] == {"latest_user_message": "x" * 4000, "previous_topic": "y" * 500}
     assert set(body["questions"]) == set(QUESTIONS)
     assert decision.learning_mode == "PRACTICE"
@@ -129,13 +142,74 @@ async def test_teaching_decision_sends_only_bounded_message_and_topic():
 @pytest.mark.asyncio
 async def test_teaching_decision_rejects_labels_that_were_not_offered():
     with pytest.raises(ValueError):
-        await classify_teaching_decision(_jev_client(teaching_move="PRACTICE_ANSWER"), "hi", "")
+        await classify_teaching_decision(_decision_client(teaching_move="PRACTICE_ANSWER"), "hi", "")
 
 
 @pytest.mark.asyncio
-async def test_gemini_backend_never_calls_jev(monkeypatch):
+async def test_bridge_asks_diagnosis_first_then_move_and_intention_with_diagnosis_in_state(monkeypatch):
+    monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", True)
+    client = _decision_client(learner_diagnosis="CONCEPT_CONFUSION", intention="CORRECT_MISCONCEPTION")
+
+    decision = await classify_teaching_decision(client, "我覺得是 B", "剛問了學生選哪個")
+
+    first, second = (call.kwargs["body"] for call in client.with_options.return_value.post.await_args_list)
+    assert set(first["questions"]) == set(DIAGNOSIS_QUESTION) | (set(QUESTIONS) - {"teaching_move"})
+    assert "learner_diagnosis" not in first["state"]
+    assert set(second["questions"]) == {"teaching_move"} | set(INTENTION_QUESTION)
+    assert second["state"]["learner_diagnosis"].startswith("CONCEPT_CONFUSION: ")
+    assert second["state"]["latest_user_message"] == "我覺得是 B"
+    policy = policy_from_decision(decision)
+    assert policy.learner_diagnosis is LearnerDiagnosis.CONCEPT_CONFUSION
+    assert policy.intention is TeachingIntention.CORRECT_MISCONCEPTION
+    assert policy.decision_reason == ""
+
+
+@pytest.mark.asyncio
+async def test_bridge_off_makes_one_call_with_the_original_questions():
+    client = _decision_client()
+
+    decision = await classify_teaching_decision(client, "hi", "")
+
+    assert client.with_options.return_value.post.await_count == 1
+    policy = policy_from_decision(decision)
+    assert policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+    assert policy.intention is TeachingIntention.BUILD_UNDERSTANDING
+
+
+def test_not_sure_outside_reference_becomes_a_diagnostic_question_with_followup():
+    decision = TeachingDecision("LEARN_EXPLAIN_PREREQ", "EXPLAIN_TEXT", "SCAFFOLDED", "NONE", "NONE", "NONE",
+                                learner_diagnosis="NOT_SURE", intention="BUILD_UNDERSTANDING")
+
+    policy = policy_from_decision(decision)
+
+    assert (policy.learning_mode, policy.pedagogical_action) == (LearningMode.LEARN, PedagogicalAction.DIAGNOSTIC_QUESTION)
+    assert policy.intention is TeachingIntention.DIAGNOSE
+    assert policy.followup_mode is FollowupMode.REQUIRED
+    assert policy.legacy_policy == "PROBE_UNDERSTANDING"
+
+
+def test_reference_turn_clears_any_diagnosis_and_keeps_the_direct_answer():
+    decision = TeachingDecision("REFERENCE_ANSWER", "GENERAL_QA", "DIRECT", "NONE", "NONE", "NONE",
+                                learner_diagnosis="NOT_SURE", intention="PROVIDE_INFO")
+
+    policy = policy_from_decision(decision)
+
+    assert policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+    assert policy.pedagogical_action is PedagogicalAction.ANSWER
+    assert policy.intention is TeachingIntention.PROVIDE_INFO
+
+
+def test_decision_is_the_default_backend():
+    from config import Settings
+
+    assert Settings.model_fields["policy_classifier_backend"].default == "decision"
+    assert Settings.model_fields["model_decision"].default == "google/gemini-decision-2"
+
+
+@pytest.mark.asyncio
+async def test_gemini_backend_never_calls_the_decision_model(monkeypatch):
     monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "gemini")
-    client = _jev_client()
+    client = _decision_client()
     served = default_response_policy()
 
     result = await classify_with_backend(AsyncMock(return_value=served), client, "hi", [])
@@ -145,19 +219,34 @@ async def test_gemini_backend_never_calls_jev(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_jev_backend_serves_jev_without_gemini(monkeypatch):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "jev")
+@pytest.mark.parametrize("backend", ["decision", "jev", "jev_shadow", "shadow", "unknown"])
+async def test_decision_and_retired_backends_serve_the_decision_model(monkeypatch, backend):
+    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", backend)
     gemini = AsyncMock()
 
-    result = await classify_with_backend(gemini, _jev_client(), "Solve 3x + 5 = 20", [])
+    result = await classify_with_backend(gemini, _decision_client(), "Solve 3x + 5 = 20", [])
 
     gemini.assert_not_called()
     assert (result.learning_mode, result.pedagogical_action) == (LearningMode.PRACTICE, PedagogicalAction.HINT)
 
 
 @pytest.mark.asyncio
-async def test_jev_backend_fails_soft_to_the_default_policy(monkeypatch, caplog):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "jev")
+async def test_decision_backend_logs_labels_only(monkeypatch, caplog):
+    monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", True)
+    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "decision")
+
+    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
+        await classify_with_backend(AsyncMock(), _decision_client(), SECRET, [{"role": "assistant", "content": SECRET}])
+
+    line = next(r.getMessage() for r in caplog.records if "policy.decision_selected" in r.getMessage())
+    assert "model=google/gemini-decision-2 move=PRACTICE_HINT depth=DIRECT" in line
+    assert "diagnosis=PARTIAL intention=HINT_AT_GAP bridge=on" in line
+    assert SECRET not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_decision_backend_fails_soft_to_the_default_policy(monkeypatch, caplog):
+    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "decision")
     client = MagicMock()
     client.with_options.return_value.post = AsyncMock(side_effect=RuntimeError(SECRET))
 
@@ -165,227 +254,38 @@ async def test_jev_backend_fails_soft_to_the_default_policy(monkeypatch, caplog)
         result = await classify_with_backend(AsyncMock(), client, SECRET, [])
 
     assert result.learning_mode is LearningMode.LEARN
-    assert "policy.jev_failed reason=RuntimeError" in caplog.text
-    assert SECRET not in caplog.text
-
-
-async def _shadow_done():
-    await asyncio.gather(*list(policy_backend._shadow_tasks))
-
-
-@pytest.fixture(autouse=True)
-def stored_records(monkeypatch):
-    """Keep shadow tests off the real Redis; collect what would be stored."""
-
-    records = []
-
-    async def store(record):
-        records.append(record)
-
-    monkeypatch.setattr(policy_backend, "_store", store)
-    monkeypatch.setattr(runtime_config.settings, "policy_shadow_until", "")
-    return records
-
-
-@pytest.mark.asyncio
-async def test_shadow_record_holds_labels_and_timings_only(monkeypatch, stored_records):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "shadow")
-
-    await classify_with_backend(AsyncMock(return_value=default_response_policy()), _jev_client(), SECRET, [], has_pdf_attachment=True)
-    await _shadow_done()
-
-    (record,) = stored_records
-    assert set(record) == {
-        "ts", "gemini_move", "jev_move", "gemini_depth", "jev_depth", "gemini_status", "jev_status",
-        "gemini_ms", "jev_ms", "budget_ms", "has_pdf", "served",
-    }
-    assert record["served"] == "gemini"
-    assert (record["gemini_move"], record["jev_move"], record["has_pdf"]) == ("LEARN_EXPLAIN_PREREQ", "PRACTICE_HINT", True)
-    assert SECRET not in repr(record)
-
-
-@pytest.mark.asyncio
-async def test_store_appends_to_a_capped_expiring_list(monkeypatch):
-    import redis_client
-
-    pipeline = MagicMock()
-    pipeline.execute = AsyncMock(return_value=[1, True, True])
-    monkeypatch.setattr(redis_client, "get_redis", lambda: MagicMock(pipeline=MagicMock(return_value=pipeline)))
-
-    await REAL_STORE({"ts": 1})
-
-    pipeline.lpush.assert_called_once_with(policy_backend.SHADOW_KEY, '{"ts": 1}')
-    pipeline.ltrim.assert_called_once_with(policy_backend.SHADOW_KEY, 0, policy_backend.SHADOW_MAX_RECORDS - 1)
-    pipeline.expire.assert_called_once_with(policy_backend.SHADOW_KEY, policy_backend.SHADOW_TTL_SECONDS)
-
-
-@pytest.mark.asyncio
-async def test_store_failure_is_logged_without_raising(monkeypatch, caplog):
-    import redis_client
-
-    monkeypatch.setattr(redis_client, "get_redis", MagicMock(side_effect=ConnectionError("down")))
-
-    with caplog.at_level(logging.WARNING, logger=policy_backend.__name__):
-        await REAL_STORE({"ts": 1})
-
-    assert "policy.shadow_store_failed reason=ConnectionError" in caplog.text
-
-
-@pytest.mark.parametrize(("until", "today", "active"), [
-    ("", "2030-01-01", True),
-    ("2026-12-12", "2026-12-12", True),
-    ("2026-12-12", "2026-12-13", False),
-    ("not-a-date", "2026-11-28", False),
-])
-def test_shadow_runs_through_its_end_date(monkeypatch, until, today, active):
-    from datetime import date
-
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "shadow")
-    monkeypatch.setattr(runtime_config.settings, "policy_shadow_until", until)
-
-    assert policy_backend.shadow_active(date.fromisoformat(today)) is active
-
-
-@pytest.mark.asyncio
-async def test_expired_shadow_serves_gemini_without_calling_jev(monkeypatch, stored_records, caplog):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "shadow")
-    monkeypatch.setattr(runtime_config.settings, "policy_shadow_until", "2000-01-01")
-    monkeypatch.setattr(policy_backend, "_expiry_logged", False)
-    client = _jev_client()
-    served = default_response_policy()
-
-    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
-        result = await classify_with_backend(AsyncMock(return_value=served), client, "hi", [])
-
-    assert result is served
-    client.with_options.assert_not_called()
-    assert stored_records == []
-    assert "policy.shadow_expired until=2000-01-01 serving=gemini" in caplog.text
-
-
-@pytest.mark.asyncio
-async def test_shadow_serves_gemini_and_logs_labels_only(monkeypatch, caplog):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "shadow")
-    served = default_response_policy()
-
-    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
-        result = await classify_with_backend(AsyncMock(return_value=served), _jev_client(), SECRET, [])
-        await _shadow_done()
-
-    assert result is served
-    assert "policy.shadow_compared gemini_move=LEARN_EXPLAIN_PREREQ jev_move=PRACTICE_HINT" in caplog.text
-    assert "agree_mode=False" in caplog.text
+    assert "policy.decision_failed reason=RuntimeError bridge=off" in caplog.text
     assert SECRET not in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_shadow_measures_gemini_after_the_foreground_times_out(monkeypatch, caplog):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "shadow")
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_timeout_ms", 50)
+async def test_decision_backend_bridge_second_call_failure_fails_soft(monkeypatch):
+    monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", True)
+    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "decision")
+    client = _decision_client(teaching_move="PRACTICE_ANSWER")
 
-    async def slow_gemini():
-        await asyncio.sleep(0.2)
-        return default_response_policy()
+    result = await classify_with_backend(AsyncMock(), client, "hi", [])
 
-    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
-        with pytest.raises(asyncio.TimeoutError):
-            await asyncio.wait_for(classify_with_backend(slow_gemini, _jev_client(), "hi", []), timeout=0.05)
-        await _shadow_done()
-
-    assert "gemini_status=ok" in caplog.text
-    assert "gemini_in_budget=False jev_in_budget=True budget_ms=50" in caplog.text
+    assert client.with_options.return_value.post.await_count == 2
+    assert result.pedagogical_action is default_response_policy().pedagogical_action
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("backend", ["jev", "gemini"])
+@pytest.mark.parametrize("backend", ["decision", "gemini"])
 async def test_orchestration_entry_point_uses_the_configured_backend(monkeypatch, backend):
     """Integration: the orchestration classifier wrapper routes through the backend selector."""
 
     from services.orchestration.utils import classify_dialogue_policy
 
     monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", backend)
-    client = _jev_client()
+    client = _decision_client()
     client.chat.completions.create = AsyncMock(side_effect=RuntimeError("gemini unavailable"))
 
     policy = await classify_dialogue_policy(client, "model", "Solve 3x + 5 = 20", [{"role": "user", "content": "Solve 3x + 5 = 20"}])
 
-    if backend == "jev":
+    if backend == "decision":
         client.chat.completions.create.assert_not_awaited()
         assert policy.pedagogical_action is PedagogicalAction.HINT
     else:
         client.with_options.assert_not_called()
         client.chat.completions.create.assert_awaited()
-
-
-@pytest.mark.asyncio
-async def test_jev_shadow_serves_jev_and_still_measures_gemini(monkeypatch, stored_records):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "jev_shadow")
-    gemini = AsyncMock(return_value=default_response_policy())
-
-    result = await classify_with_backend(gemini, _jev_client(), "Solve 3x + 5 = 20", [])
-    await _shadow_done()
-
-    assert (result.learning_mode, result.pedagogical_action) == (LearningMode.PRACTICE, PedagogicalAction.HINT)
-    gemini.assert_awaited_once()
-    (record,) = stored_records
-    assert (record["served"], record["gemini_move"], record["jev_move"]) == ("jev", "LEARN_EXPLAIN_PREREQ", "PRACTICE_HINT")
-
-
-@pytest.mark.asyncio
-async def test_jev_shadow_failure_serves_default_and_records_the_failure(monkeypatch, stored_records):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "jev_shadow")
-    client = MagicMock()
-    client.with_options.return_value.post = AsyncMock(side_effect=RuntimeError(SECRET))
-
-    result = await classify_with_backend(AsyncMock(return_value=default_response_policy()), client, "hi", [])
-    await _shadow_done()
-
-    assert result.learning_mode is LearningMode.LEARN
-    (record,) = stored_records
-    assert (record["jev_status"], record["jev_move"], record["gemini_status"]) == ("RuntimeError", "none", "ok")
-
-
-@pytest.mark.asyncio
-async def test_gemini_shadow_records_jev_failure_instead_of_a_default_label(monkeypatch, stored_records):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "shadow")
-    client = MagicMock()
-    client.with_options.return_value.post = AsyncMock(side_effect=RuntimeError("down"))
-
-    await classify_with_backend(AsyncMock(return_value=default_response_policy()), client, "hi", [])
-    await _shadow_done()
-
-    (record,) = stored_records
-    assert (record["jev_status"], record["jev_move"]) == ("RuntimeError", "none")
-
-
-@pytest.mark.asyncio
-async def test_expired_jev_shadow_keeps_serving_jev_alone(monkeypatch, stored_records):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "jev_shadow")
-    monkeypatch.setattr(runtime_config.settings, "policy_shadow_until", "2000-01-01")
-    gemini = AsyncMock()
-
-    result = await classify_with_backend(gemini, _jev_client(), "hi", [])
-
-    gemini.assert_not_called()
-    assert result.pedagogical_action is PedagogicalAction.HINT
-    assert stored_records == []
-
-
-@pytest.mark.asyncio
-async def test_jev_shadow_foreground_timeout_leaves_jev_measured(monkeypatch, stored_records):
-    monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "jev_shadow")
-    client = _jev_client()
-    answer = client.with_options.return_value.post.return_value
-
-    async def slow_post(*args, **kwargs):
-        await asyncio.sleep(0.2)
-        return answer
-
-    client.with_options.return_value.post = AsyncMock(side_effect=slow_post)
-
-    with pytest.raises(asyncio.TimeoutError):
-        await asyncio.wait_for(classify_with_backend(AsyncMock(return_value=default_response_policy()), client, "hi", []), timeout=0.05)
-    await _shadow_done()
-
-    (record,) = stored_records
-    assert (record["jev_status"], record["jev_move"]) == ("ok", "PRACTICE_HINT")

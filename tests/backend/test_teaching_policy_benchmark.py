@@ -6,7 +6,7 @@ from scripts.benchmark_teaching_policy import (
     CASES,
     DEFAULT_PREDICTION,
     TEACHING_MOVES,
-    classify_jev_teaching,
+    classify_decision_teaching,
     summarize,
 )
 
@@ -63,7 +63,10 @@ def test_mixed_expectations_are_not_practice_cases_and_incoherent_pairs_are_coun
 
 
 @pytest.mark.asyncio
-async def test_benchmark_measures_the_production_jev_call():
+async def test_benchmark_measures_the_production_decision_call(monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(settings, "enable_bridge_decision", False)
     client = MagicMock()
     answers = {
         "teaching_move": "PRACTICE_HINT", "task_intent": "ANSWER_EXAM", "answer_depth": "DIRECT",
@@ -73,4 +76,4 @@ async def test_benchmark_measures_the_production_jev_call():
         return_value={"answers": {name: {"choice": label} for name, label in answers.items()}},
     )
 
-    assert await classify_jev_teaching(client, "那下一步呢？", "剛給了提示") == ("PRACTICE_HINT", "DIRECT")
+    assert await classify_decision_teaching(client, "那下一步呢？", "剛給了提示") == ("PRACTICE_HINT", "DIRECT")

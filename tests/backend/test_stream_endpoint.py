@@ -638,7 +638,7 @@ async def test_rag_score_threshold_refusal():
         ("可以帶我看一下作者在做什麼嗎？", None, False),
     ],
 )
-async def test_multipart_pdf_routes_jev_decision_to_stream_prompt(question, label, overview, caplog):
+async def test_multipart_pdf_routes_intent_decision_to_stream_prompt(question, label, overview, caplog):
     import pymupdf
     from config import settings
     from services.orchestration_service import OrchestrationService
@@ -650,12 +650,12 @@ async def test_multipart_pdf_routes_jev_decision_to_stream_prompt(question, labe
         pdf_bytes = document.tobytes()
 
     client = MagicMock()
-    async def jev_response(*args, **kwargs):
+    async def intent_response(*args, **kwargs):
         # The PDF budget must outlast the general dialogue budget.
         await asyncio.sleep(0.025)
         return {"answers": {"paper_intent": {"choice": label}}}
 
-    post = AsyncMock(side_effect=jev_response)
+    post = AsyncMock(side_effect=intent_response)
     client.with_options.return_value.post = post
     answer_prompts = []
 
@@ -686,7 +686,7 @@ async def test_multipart_pdf_routes_jev_decision_to_stream_prompt(question, labe
     assert "paper reply" in response.text
     assert "data: [DONE]" in response.text
     post.assert_awaited_once()
-    # EDF now runs next to JEV so attachment turns keep the teaching decision.
+    # EDF now runs next to the paper-intent decision so attachment turns keep the teaching decision.
     gemini.assert_awaited_once()
     assert "orchestration.attachment_policy_timing" in caplog.text
     assert "attachment.manifest_built pdf=1 image=0 text=0 paper_like_pdf=1" in caplog.text
@@ -744,12 +744,12 @@ async def test_mixed_upload_overview_covers_each_attachment_instead_of_paper_tem
             )
 
     assert response.status_code == 200
-    # JEV saw the inventory (counts only), and the gate still kept the paper template off.
-    jev_state = post.await_args.kwargs["body"]["state"]
-    assert jev_state["attachment_inventory"] == {
+    # The paper-intent decision saw the inventory (counts only), and the gate still kept the paper template off.
+    intent_state = post.await_args.kwargs["body"]["state"]
+    assert intent_state["attachment_inventory"] == {
         "pdf_count": 1, "paper_like_pdf_count": 0, "image_count": 1, "text_file_count": 0,
     }
-    assert "請把輸入框改成這樣" not in json.dumps(jev_state, ensure_ascii=False)
+    assert "請把輸入框改成這樣" not in json.dumps(intent_state, ensure_ascii=False)
     assert "orchestration.paper_overview_gated reason=no_paper_evidence" in caplog.text
     system_prompts = [m["content"] for m in answer_messages if m["role"] == "system"]
     assert not any("PDF 論文自動解說任務" in prompt for prompt in system_prompts)

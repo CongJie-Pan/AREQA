@@ -961,13 +961,13 @@ def test_rebuild_paths_keep_bridge_fields():
     base = _bridge_policy()
     paper = replace(base, attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN)
     with_stale_attachment = replace(base, attachment_task=AttachmentTask.PAPER_TARGETED_QA)
-    jev = replace(default_response_policy(), attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN, visual_support=VisualSupport.OPTIONAL)
+    intent = replace(default_response_policy(), attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN, visual_support=VisualSupport.OPTIONAL)
     rebuilt = [
         _apply_attachment_guardrails(paper, has_pdf_attachment=True),
         _apply_attachment_guardrails(with_stale_attachment, has_pdf_attachment=False),
         _apply_pdf_auto_explain_guardrail(base, user_msg="explain this paper", has_pdf_attachment=True),
         _pdf_auto_explain_policy_from(base),
-        merge_attachment_turn_policy(base, jev),
+        merge_attachment_turn_policy(base, intent),
         merge_attachment_turn_policy(base, default_response_policy()),
         _apply_learning_and_evidence_guardrails(base, user_msg="最新的版本是什麼"),
     ]

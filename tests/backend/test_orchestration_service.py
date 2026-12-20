@@ -1961,20 +1961,20 @@ async def test_auto_mode_with_attachment_skips_generic_search_and_rag(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("user_message", "uses_jev"), [
+@pytest.mark.parametrize(("user_message", "uses_decision"), [
     ("請幫我解釋這一篇論文", False),
     ("可以帶我看一下作者在做什麼嗎？", True),
 ])
-async def test_pdf_overview_routes_to_local_rules_or_jev(
+async def test_pdf_overview_routes_to_local_rules_or_decision(
     mock_router,
     mock_rag,
     mock_suggestion,
     mock_client,
     caplog,
     user_message,
-    uses_jev,
+    uses_decision,
 ):
-    """PDF overview routes use local rules, or Jev plus the EDF teaching classifier in parallel."""
+    """PDF overview routes use local rules, or the paper-intent decision plus the EDF teaching classifier in parallel."""
 
     service = OrchestrationService(mock_router, mock_rag, None, mock_client)
     request = MagicMock()
@@ -2024,12 +2024,12 @@ async def test_pdf_overview_routes_to_local_rules_or_jev(
             attachment_visual_sources=attachment_visual_sources,
         )]
 
-    # The local shortcut skips both classifiers; otherwise JEV and EDF both run.
-    assert mock_policy.await_count == int(uses_jev)
-    assert post.await_count == int(uses_jev)
-    assert ("source=classifier" in caplog.text) is uses_jev
-    assert ("orchestration.attachment_policy_timing" in caplog.text) is uses_jev
-    assert ("source=local_pdf_overview" in caplog.text) is not uses_jev
+    # The local shortcut skips both classifiers; otherwise the paper-intent decision and EDF both run.
+    assert mock_policy.await_count == int(uses_decision)
+    assert post.await_count == int(uses_decision)
+    assert ("source=classifier" in caplog.text) is uses_decision
+    assert ("orchestration.attachment_policy_timing" in caplog.text) is uses_decision
+    assert ("source=local_pdf_overview" in caplog.text) is not uses_decision
     assert mock_extract.await_count == 1
     assert "PDF 論文自動解說任務" in captured_messages[0]["content"]
     assert "paper.auto_explain_policy_selected" in caplog.text

@@ -1,15 +1,17 @@
-"""Smoke-test the Bridge A→B→C decision against the real policy classifier.
+"""Smoke-test the Bridge A→B→C decision against the configured EDF backend.
 
 Run from the backend directory with OPENROUTER_API_KEY in the environment or
 in backend/.env or the repo-root .env (read with python-dotenv, never sourced):
-    python -m scripts.smoke_bridge_decision
+    python -m scripts.smoke_bridge_decision            # configured backend
+    python -m scripts.smoke_bridge_decision --backend gemini
 Only the fixed synthetic messages below are sent. Only case IDs, labels,
 finish_reason, timing and parse status are printed; the decision_reason and
-model output are never printed. Exits 1 if any classifier JSON failed to parse.
+model output are never printed. Exits 1 if any classification failed.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
 import os
@@ -22,6 +24,7 @@ from openai import AsyncOpenAI
 
 from config import settings
 from services.query_policy.classifier import classify_response_policy_impl
+from services.query_policy.policy_backend import classify_decision_policy
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 
@@ -57,7 +60,7 @@ CASES = (
 
 
 class _ClassifierLogTap(logging.Handler):
-    """Keep only the classifier's safe event names and finish_reason."""
+    """Keep only the backends' safe event names and finish_reason."""
 
     def __init__(self) -> None:
         super().__init__(logging.INFO)
@@ -66,9 +69,10 @@ class _ClassifierLogTap(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         message = record.getMessage()
         match = re.search(r"finish_reason=(\w+)", message)
-        if "response_policy_selected" in message or "response_policy_failed" in message:
-            event = "failed" if "response_policy_failed" in message else "selected"
-            self.events.append((event, match.group(1) if match else "unknown"))
+        if any(name in message for name in ("response_policy_selected", "policy.decision_selected")):
+            self.events.append(("selected", match.group(1) if match else "n/a"))
+        elif any(name in message for name in ("response_policy_failed", "policy.decision_failed")):
+            self.events.append(("failed", match.group(1) if match else "unknown"))
 
 
 def _api_key() -> str:
@@ -86,17 +90,25 @@ def _api_key() -> str:
     return key
 
 
-async def main() -> int:
+async def _classify(client: AsyncOpenAI, backend: str, message: str, history: list):
+    if backend == "gemini":
+        return await classify_response_policy_impl(client, settings.model_policy_classifier, message, history)
+    return await classify_decision_policy(client, message, history + [{"role": "user", "content": message}], has_pdf_attachment=False)
+
+
+async def main(backend: str) -> int:
     tap = _ClassifierLogTap()
-    logging.getLogger("services.query_policy.classifier").addHandler(tap)
-    logging.getLogger("services.query_policy.classifier").setLevel(logging.INFO)
-    print(f"model={settings.model_policy_classifier} bridge={settings.enable_bridge_decision}")
+    for name in ("services.query_policy.classifier", "services.query_policy.policy_backend"):
+        logging.getLogger(name).addHandler(tap)
+        logging.getLogger(name).setLevel(logging.INFO)
+    model = settings.model_policy_classifier if backend == "gemini" else settings.model_decision
+    print(f"backend={backend} model={model} bridge={settings.enable_bridge_decision}")
     failures = mismatches = 0
     async with AsyncOpenAI(api_key=_api_key(), base_url=OPENROUTER_URL, max_retries=0) as client:
         for case_id, expected, message, history in CASES:
             tap.events.clear()
             started = perf_counter()
-            policy = await classify_response_policy_impl(client, settings.model_policy_classifier, message, history)
+            policy = await _classify(client, backend, message, history)
             elapsed_ms = (perf_counter() - started) * 1000
             event, finish_reason = tap.events[-1] if tap.events else ("missing", "unknown")
             parsed = event == "selected"
@@ -114,4 +126,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=("decision", "gemini"),
+                        default="gemini" if settings.policy_classifier_backend.strip().lower() == "gemini" else "decision")
+    sys.exit(asyncio.run(main(parser.parse_args().backend)))

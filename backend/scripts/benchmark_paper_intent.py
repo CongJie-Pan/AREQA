@@ -1,4 +1,4 @@
-"""Compare Gemini and Jev with synthetic paper requests, without serving chat.
+"""Compare Gemini and the decision model with synthetic paper requests, without serving chat.
 
 Run from the backend directory with OPENROUTER_API_KEY configured:
     python -m scripts.benchmark_paper_intent --repetitions 5
@@ -22,7 +22,7 @@ from openai import AsyncOpenAI
 from config import settings
 from services.query_policy.classifier import classify_response_policy_impl
 from services.query_policy.models import AttachmentTask, default_response_policy
-from services.query_policy.paper_intent import JEV_MODEL, classify_jev
+from services.query_policy.paper_intent import classify_paper_intent
 from services.query_policy.pdf_guardrails import apply_pdf_auto_explain_guardrail
 
 OPENROUTER_URL = "https://openrouter.ai/api"
@@ -101,10 +101,10 @@ def summarize(rows: list[dict], budget_ms: int) -> dict:
 
 
 async def run(key: str, repetitions: int) -> dict:
-    results = {"gemini": [], "jev": []}
+    results = {"gemini": [], "decision": []}
     async with (
         AsyncOpenAI(api_key=key, base_url=f"{OPENROUTER_URL}/v1", max_retries=0) as gemini,
-        AsyncOpenAI(api_key=key, base_url=f"{OPENROUTER_URL}/v1", max_retries=0) as jev,
+        AsyncOpenAI(api_key=key, base_url=f"{OPENROUTER_URL}/v1", max_retries=0) as decision,
     ):
         for repetition in range(1, repetitions + 1):
             for case_id, expected, message, context in CASES:
@@ -115,14 +115,14 @@ async def run(key: str, repetitions: int) -> dict:
                     continue
                 comparison = await asyncio.gather(
                     measure(classify_gemini(gemini, message, context)),
-                    measure(classify_jev(jev, message, context)),
+                    measure(classify_paper_intent(decision, message, context)),
                 )
                 for provider, row in zip(results, comparison, strict=True):
                     results[provider].append(dict(row, case_id=case_id, expected=expected, repetition=repetition))
     budget_ms = settings.policy_classifier_timeout_ms
     return {
         "budget_ms": budget_ms,
-        "models": {"gemini": settings.model_policy_classifier, "jev": JEV_MODEL},
+        "models": {"gemini": settings.model_policy_classifier, "decision": settings.model_decision},
         "summary": {provider: summarize(rows, budget_ms) for provider, rows in results.items()},
         "rows": results,
     }

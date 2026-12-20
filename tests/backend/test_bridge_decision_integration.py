@@ -1,7 +1,7 @@
 """Integration and regression tests for the Bridge A→B→C decision.
 
 Integration: classifier → guardrails → answer-prompt block with a mock model
-client, plus the PDF turn path (EDF + JEV merge).
+client, plus the PDF turn path (EDF + paper-intent decision merge).
 Regression: with ENABLE_BRIDGE_DECISION=false the classifier prompt and the
 answer-prompt block are byte-identical to the pre-Bridge output, captured in
 ``fixtures/bridge_flag_off_golden.json`` before the change.
@@ -163,7 +163,7 @@ async def test_text_overrides_win_over_bridge_and_clear_reason(flag):
 
 
 @pytest.mark.asyncio
-async def test_pdf_turn_keeps_bridge_fields_through_edf_jev_merge(flag, caplog):
+async def test_pdf_turn_keeps_bridge_fields_through_edf_intent_merge(flag, caplog):
     caplog.set_level(logging.DEBUG)
     teaching = replace(
         default_response_policy(),

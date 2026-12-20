@@ -2,16 +2,16 @@
 
 Two classifiers own different halves of the decision:
 
-* JEV (paper intent) decides how to treat the attachment: whole-paper
+* The paper-intent decision (Decisions API) decides how to treat the attachment: whole-paper
   overview, targeted question, or not a paper task.
 * EDF (dialogue policy) decides how to teach: learning mode, pedagogical
   action, depth, tone and structure.
 
-Previously a PDF turn ran JEV only, so every pedagogy field fell back to the
+Previously a PDF turn ran the paper-intent classifier only, so every pedagogy field fell back to the
 default and the EDF learning boundary never applied to attachment turns. Both
-now run in parallel and are merged. Each half fails soft on its own: a JEV
+now run in parallel and are merged. Each half fails soft on its own: a paper-intent
 failure keeps EDF's teaching decision, and an EDF failure keeps the default
-teaching policy with JEV's attachment decision.
+teaching policy with the paper-intent attachment decision.
 
 ``orchestration.attachment_policy_timing`` records how long each classifier
 took, whether it succeeded, and the wall time of the parallel step, so the cost
@@ -80,9 +80,9 @@ def gate_paper_overview(policy: ResponsePolicy, *, user_msg: str, manifest: Any)
 
 
 def merge_attachment_turn_policy(teaching: ResponsePolicy, attachment: ResponsePolicy) -> ResponsePolicy:
-    """Teaching fields from EDF, attachment fields from JEV."""
+    """Teaching fields from EDF, attachment fields from the paper-intent decision."""
     if attachment.attachment_task is AttachmentTask.PAPER_AUTO_EXPLAIN:
-        # The paper template needs figure support; keep JEV's visual decision.
+        # The paper template needs figure support; keep the paper-intent visual decision.
         return replace(
             teaching,
             attachment_task=attachment.attachment_task,
@@ -122,7 +122,7 @@ async def classify_attachment_turn_policy(
     manifest: Any = None,
     conversation_id: str = "",
 ) -> ResponsePolicy:
-    """Run JEV and EDF in parallel and merge their decisions.
+    """Run the paper-intent decision and EDF in parallel and merge their decisions.
 
     Side Effects:
         Two model calls in parallel. Emits ``orchestration.attachment_policy_timing``
@@ -131,15 +131,15 @@ async def classify_attachment_turn_policy(
     """
     started_at = perf_counter()
     inventory = manifest.classifier_state() if manifest is not None else None
-    jev = (None, "cancelled", 0.0)
+    intent = (None, "cancelled", 0.0)
     edf = (None, "cancelled", 0.0)
     try:
-        jev, edf = await asyncio.gather(
+        intent, edf = await asyncio.gather(
             _timed(
                 classify_pdf_response_policy(
                     client, message, messages, conversation_id=conversation_id, inventory=inventory,
                 ),
-                # JEV enforces its own budget too; this bound only guards a hung call.
+                # The paper-intent call enforces its own budget too; this bound only guards a hung call.
                 settings.pdf_intent_classifier_timeout_ms + _OUTER_TIMEOUT_SLACK_MS // 2,
             ),
             _timed(
@@ -155,20 +155,20 @@ async def classify_attachment_turn_policy(
             ),
         )
     finally:
-        jev_policy, jev_status, jev_ms = jev
+        intent_policy, intent_status, intent_ms = intent
         edf_policy, edf_status, edf_ms = edf
         teaching = edf_policy or default_response_policy()
-        merged = merge_attachment_turn_policy(teaching, jev_policy or default_response_policy())
+        merged = merge_attachment_turn_policy(teaching, intent_policy or default_response_policy())
         logger.info(
-            "orchestration.attachment_policy_timing conversation_id=%s jev_status=%s jev_ms=%.1f "
+            "orchestration.attachment_policy_timing conversation_id=%s intent_status=%s intent_ms=%.1f "
             "edf_status=%s edf_ms=%.1f parallel_wall_ms=%.1f teaching_source=%s attachment_source=%s "
             "attachment_task=%s learning_mode=%s pedagogical_action=%s",
             conversation_id,
-            jev_status, jev_ms,
+            intent_status, intent_ms,
             edf_status, edf_ms,
             (perf_counter() - started_at) * 1000,
             "edf" if edf_policy else "default",
-            "jev" if jev_policy else "default",
+            "intent" if intent_policy else "default",
             merged.attachment_task.value,
             merged.learning_mode.value,
             merged.pedagogical_action.value,

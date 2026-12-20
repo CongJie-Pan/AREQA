@@ -1,4 +1,4 @@
-"""Compare Gemini EDF and Jev on the teaching decision, without serving chat.
+"""Compare the Gemini EDF classifier and the decision model on the teaching decision, without serving chat.
 
 Run from the backend directory with OPENROUTER_API_KEY configured:
     python -m scripts.benchmark_teaching_policy --repetitions 2
@@ -26,8 +26,7 @@ from openai import AsyncOpenAI
 from config import settings
 from services.query_policy.classifier import classify_response_policy_impl
 from services.query_policy.models import default_response_policy
-from services.query_policy.paper_intent import JEV_MODEL
-from services.query_policy.teaching_jev import TEACHING_MOVES, classify_teaching_decision
+from services.query_policy.teaching_decision import TEACHING_MOVES, classify_teaching_decision
 
 OPENROUTER_URL = "https://openrouter.ai/api"
 BUDGETS_MS = (700, 1500)
@@ -80,7 +79,7 @@ async def classify_gemini(client: AsyncOpenAI, message: str, context: str) -> tu
     return f"{policy.learning_mode.value}_{policy.pedagogical_action.value}", policy.answer_depth.value
 
 
-async def classify_jev_teaching(client: AsyncOpenAI, message: str, context: str) -> tuple[str, str]:
+async def classify_decision_teaching(client: AsyncOpenAI, message: str, context: str) -> tuple[str, str]:
     decision = await classify_teaching_decision(client, message, context)
     return decision.teaching_move, decision.answer_depth
 
@@ -128,16 +127,16 @@ def summarize(rows: list[dict], budget_ms: int) -> dict:
 
 
 async def run(key: str, repetitions: int) -> dict:
-    results = {"gemini": [], "jev": []}
+    results = {"gemini": [], "decision": []}
     async with (
         AsyncOpenAI(api_key=key, base_url=f"{OPENROUTER_URL}/v1", max_retries=0) as gemini,
-        AsyncOpenAI(api_key=key, base_url=f"{OPENROUTER_URL}/v1", max_retries=0) as jev,
+        AsyncOpenAI(api_key=key, base_url=f"{OPENROUTER_URL}/v1", max_retries=0) as decision,
     ):
         for repetition in range(1, repetitions + 1):
             for case_id, moves, depths, message, context in CASES:
                 comparison = await asyncio.gather(
                     measure(classify_gemini(gemini, message, context)),
-                    measure(classify_jev_teaching(jev, message, context)),
+                    measure(classify_decision_teaching(decision, message, context)),
                 )
                 for provider, row in zip(results, comparison, strict=True):
                     results[provider].append(dict(
@@ -145,7 +144,7 @@ async def run(key: str, repetitions: int) -> dict:
                         expected_depths=sorted(depths), repetition=repetition,
                     ))
     return {
-        "models": {"gemini": settings.model_policy_classifier, "jev": JEV_MODEL},
+        "models": {"gemini": settings.model_policy_classifier, "decision": settings.model_decision},
         "default_prediction": DEFAULT_PREDICTION,
         "summary": {
             f"{provider}@{budget}ms": summarize(rows, budget)

@@ -4,7 +4,8 @@ import pytest
 
 from config import settings
 from scripts.benchmark_paper_intent import summarize
-from services.query_policy.paper_intent import JEV_ENDPOINT, JEV_MODEL, classify_jev, classify_pdf_response_policy
+from services.query_policy.decisions_api import DECISIONS_ENDPOINT
+from services.query_policy.paper_intent import classify_paper_intent, classify_pdf_response_policy
 from services.query_policy.models import AttachmentTask, default_response_policy
 from services.query_policy.pdf_guardrails import apply_pdf_auto_explain_guardrail
 
@@ -28,15 +29,15 @@ def test_local_pdf_overview_respects_intent_and_pdf_availability(message, has_pd
 
 
 @pytest.mark.asyncio
-async def test_jev_decision_uses_only_current_question_and_topic():
+async def test_paper_intent_decision_uses_only_current_question_and_topic():
     client = MagicMock()
     post = AsyncMock(return_value={"answers": {"paper_intent": {"choice": "targeted"}}})
     client.with_options.return_value.post = post
-    assert await classify_jev(client, "那接下來呢？", "約定接下來只談實驗方法") == "targeted"
+    assert await classify_paper_intent(client, "那接下來呢？", "約定接下來只談實驗方法") == "targeted"
     client.with_options.assert_called_once_with(max_retries=0)
-    assert post.await_args.args == (JEV_ENDPOINT,)
+    assert post.await_args.args == (DECISIONS_ENDPOINT,)
     payload = post.await_args.kwargs["body"]
-    assert payload["model"] == JEV_MODEL
+    assert payload["model"] == settings.model_decision == "google/gemini-decision-2"
     assert payload["state"] == {
         "latest_user_message": "那接下來呢？",
         "previous_topic": "約定接下來只談實驗方法",
@@ -52,7 +53,7 @@ async def test_jev_decision_uses_only_current_question_and_topic():
     ("other", AttachmentTask.NONE),
     ("invalid", AttachmentTask.NONE),
 ])
-async def test_pdf_policy_maps_jev_output_and_falls_back_on_invalid_label(label, task, caplog):
+async def test_pdf_policy_maps_decision_output_and_falls_back_on_invalid_label(label, task, caplog):
     client = MagicMock()
     client.with_options.return_value.post = AsyncMock(
         return_value={"answers": {"paper_intent": {"choice": label}}},
@@ -76,7 +77,7 @@ async def test_pdf_policy_maps_jev_output_and_falls_back_on_invalid_label(label,
 
 
 @pytest.mark.asyncio
-async def test_jev_timeout_does_not_retry_or_call_gemini(monkeypatch):
+async def test_paper_intent_timeout_does_not_retry_or_call_gemini(monkeypatch):
     monkeypatch.setattr(settings, "pdf_intent_classifier_timeout_ms", 10)
     client = MagicMock()
 

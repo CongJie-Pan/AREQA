@@ -58,17 +58,17 @@ class Settings(BaseSettings):
     foreground_model_call_budget_general: int = 2
     foreground_model_call_budget_learning: int = 3
     enable_policy_classifier_for_general_chat: bool = True
-    # The EDF classifier takes about 1.0-1.3 s; a 700 ms budget discarded every
-    # PRACTICE/HINT decision and silently served the default LEARN policy.
+    # Foreground budget for the EDF decision. The Gemini chat classifier takes
+    # about 1.0-1.3 s; the decision model takes ~0.2 s per call locally, and the
+    # Bridge decision makes two sequential calls. Lower only after measuring on
+    # Render (scripts/benchmark_teaching_policy.py).
     policy_classifier_timeout_ms: int = 1500
-    # "gemini" (chat classifier), "jev" (Decisions API), "shadow" (serve Gemini,
-    # compare Jev) or "jev_shadow" (serve Jev, compare Gemini). Unknown values
-    # behave as "gemini".
-    policy_classifier_backend: str = "gemini"
-    # Last Asia/Taipei date (inclusive, YYYY-MM-DD) that shadow mode runs; empty means no end.
-    policy_shadow_until: str = ""
-    # Comma-separated user ids who opted in to text review records during shadow mode.
-    shadow_review_user_ids: str = ""
+    # EDF teaching decision: "decision" (Decisions API with model_decision) or
+    # "gemini" (chat classifier with model_policy_classifier). Any other value,
+    # including the retired "jev"/"shadow"/"jev_shadow", serves "decision".
+    policy_classifier_backend: str = "decision"
+    # Decisions API model for the teaching decision and the PDF paper intent.
+    model_decision: str = "google/gemini-decision-2"
     pdf_intent_classifier_timeout_ms: int = 1500
     enable_sync_long_term_memory_for_general_chat: bool = False
     enable_parts_prompt_context: bool = True
