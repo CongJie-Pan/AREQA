@@ -18,6 +18,7 @@ from services.query_policy.models import (
     AttachmentTask,
     EvidenceMode,
     FollowupMode,
+    LearnerDiagnosis,
     LearningMode,
     LearningTechnique,
     PedagogicalAction,
@@ -25,8 +26,10 @@ from services.query_policy.models import (
     ResponseStructure,
     ResponseTone,
     TaskIntent,
+    TeachingIntention,
     VisualReason,
     VisualSupport,
+    default_intention,
     default_response_policy,
     response_policy_from_dict,
     response_policy_from_legacy,
@@ -42,6 +45,77 @@ from services.query_policy.pdf_guardrails import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Classifier output budget. Flash-lite reasoning tokens count toward
+# max_tokens, and the Bridge fields lengthen the JSON; a truncated JSON loses
+# the whole policy, so the Bridge budget keeps generous headroom.
+_POLICY_MAX_TOKENS = 360
+_BRIDGE_POLICY_MAX_TOKENS = 700
+
+_BRIDGE_SCHEMA_HEAD = (
+    '  "learner_diagnosis": "NO_ATTEMPT" | "GUESS" | "MISREAD_TASK" | "CONCEPT_CONFUSION" | "PARTIAL" | '
+    '"IMPRECISE" | "LOGIC_GAP" | "WEAK_EVIDENCE" | "OVERSIMPLIFIED_CAUSE" | "CORRECT" | "NOT_SURE",\n'
+)
+_BRIDGE_SCHEMA_TAIL = (
+    ',\n  "intention": "PROVIDE_INFO" | "DIAGNOSE" | "ELICIT_REASONING" | "HINT_AT_GAP" | '
+    '"CORRECT_MISCONCEPTION" | "BUILD_UNDERSTANDING" | "SUPPORT_THINKING" | "CONFIRM_PROGRESS" | "MOTIVATE",'
+    '\n  "decision_reason": "<one short sentence, at most 40 characters, in the learner\'s language>"'
+)
+_BRIDGE_RULES = """
+- Bridge decision order. Decide like an expert tutor, in this order: step A learner_diagnosis, then step B pedagogical_action, then step C intention.
+  - Step A, learner_diagnosis. Diagnose only when the latest user message contains an attempt at an answer or a statement of the learner's own understanding. Plain questions, lookups, requests, and chit-chat are always NO_ATTEMPT. REFERENCE turns are always NO_ATTEMPT.
+    - NO_ATTEMPT: the latest message makes no attempt and states no understanding of its own.
+    - GUESS: the learner seems to guess or shows no real grasp of the idea.
+    - MISREAD_TASK: the learner misread or misinterpreted what the question or task asks.
+    - CONCEPT_CONFUSION: the learner mixes up or misapplies a concept, definition, or rule.
+    - PARTIAL: the learner has the right idea but has not got all the way there.
+    - IMPRECISE: the answer is essentially right but not precise or complete enough in wording, notation, or form.
+    - LOGIC_GAP: a reasoning step is missing, skipped, or does not follow, even if the conclusion may be right.
+    - WEAK_EVIDENCE: a claim or interpretation is asserted without enough evidence, data, or textual support.
+    - OVERSIMPLIFIED_CAUSE: the learner reduces a phenomenon with several causes to a single cause.
+    - CORRECT: the attempt or stated understanding is correct.
+    - NOT_SURE: the learner made an attempt, but its state cannot be determined from the message. Use sparingly.
+  - Step B, pedagogical_action: choose the move that best answers the step A diagnosis while following the learning-mode rules above.
+  - Step C, intention: the purpose of the step B move this turn.
+    - PROVIDE_INFO: give the information the learner asked for.
+    - DIAGNOSE: find out what the learner understands or where the mistake comes from.
+    - ELICIT_REASONING: get the learner to explain or elaborate their own reasoning.
+    - HINT_AT_GAP: point toward the gap or mistake without fixing it for them.
+    - CORRECT_MISCONCEPTION: correct or clarify a specific misunderstanding.
+    - BUILD_UNDERSTANDING: help the learner understand the concept, topic, or solution method.
+    - SUPPORT_THINKING: support the learner while they keep thinking or solving.
+    - CONFIRM_PROGRESS: signal whether the learner has solved it or is on track.
+    - MOTIVATE: encourage the learner and keep them engaged.
+  - If learner_diagnosis is NOT_SURE outside REFERENCE, choose DIAGNOSTIC_QUESTION with intention DIAGNOSE.
+  - Otherwise choose whatever combination fits this learner. Do not map one diagnosis to one action by habit; rigid mappings make tutoring monotonous.
+  - decision_reason: one short sentence, at most 40 characters, in the learner's language, explaining the A to B to C choice. Do not quote the learner."""
+
+
+def _bridge_enabled() -> bool:
+    from config import settings
+
+    return bool(getattr(settings, "enable_bridge_decision", True))
+
+
+def _without_bridge_fields(policy: ResponsePolicy) -> ResponsePolicy:
+    """Drop Bridge A/C/reason so a disabled flag reproduces pre-Bridge behavior."""
+
+    return replace(
+        policy,
+        learner_diagnosis=LearnerDiagnosis.NO_ATTEMPT,
+        intention=default_intention(policy.learning_mode),
+        decision_reason="",
+    )
+
+
+def _finish_reason(response: Any) -> str:
+    """Return the provider finish reason as a safe enum-like label."""
+
+    try:
+        value = getattr(response.choices[0], "finish_reason", None)
+    except Exception:
+        return "none"
+    return value if isinstance(value, str) and value.isidentifier() else "unknown"
 
 
 
@@ -175,11 +249,17 @@ async def classify_response_policy_impl(
         "pdf_attachment_count": bounded_pdf_count,
     }
 
+    bridge = _bridge_enabled()
+    bridge_schema_head = _BRIDGE_SCHEMA_HEAD if bridge else ""
+    bridge_schema_tail = _BRIDGE_SCHEMA_TAIL if bridge else ""
+    bridge_rules = _BRIDGE_RULES if bridge else ""
+    bridge_label = "on" if bridge else "off"
+
     prompt = f"""You are AREQA's EDF Decision module. Select the response policy for the next Feedback message.
 
 Return strict JSON only with these fields:
 {{
-  "task_intent": "EXPLAIN_TEXT" | "ANSWER_EXAM" | "DISCUSS_IDEA" | "WRITE_NOTE" | "GENERAL_QA",
+{bridge_schema_head}  "task_intent": "EXPLAIN_TEXT" | "ANSWER_EXAM" | "DISCUSS_IDEA" | "WRITE_NOTE" | "GENERAL_QA",
   "answer_depth": "DIRECT" | "SCAFFOLDED" | "REFLECTIVE" | "DEEP_DIVE",
   "tone": "PLAIN" | "TUTORING" | "ANALYTICAL" | "LITERARY",
   "structure": "SHORT" | "STEP_BY_STEP" | "NOTE_DRAFT" | "ARGUMENT",
@@ -192,7 +272,7 @@ Return strict JSON only with these fields:
   "visual_reason": "EXPLICIT_VISUAL_REQUEST" | "KNOWLEDGE_EXPLANATION" | "ANSWER_SEEKING" | "ATTACHMENT_FIGURE_EXPLANATION" | "NOT_NEEDED",
   "attachment_task": "NONE" | "PAPER_AUTO_EXPLAIN" | "PAPER_TARGETED_QA",
   "attachment_reason": "NO_ATTACHMENT" | "GENERIC_PAPER_EXPLANATION" | "TARGETED_ATTACHMENT_TASK" | "NOT_PAPER_TASK",
-  "legacy_policy": "PROBE_UNDERSTANDING" | "SUGGEST_ACTION" | "PUSH_LIMIT" | "NORMAL"
+  "legacy_policy": "PROBE_UNDERSTANDING" | "SUGGEST_ACTION" | "PUSH_LIMIT" | "NORMAL"{bridge_schema_tail}
 }}
 
 Decision rules:
@@ -235,7 +315,7 @@ Decision rules:
   - If a PDF is attached but the user asks for a specific operation or focused section, such as translation, page-specific help, citation extraction, rewriting, proofreading, "only methods", "only limitations", "compare with X", or a direct question about one concept, set attachment_task PAPER_TARGETED_QA and attachment_reason TARGETED_ATTACHMENT_TASK.
   - If a PDF is attached but the user is not asking about the attachment, set attachment_task NONE and attachment_reason NOT_PAPER_TASK.
 - Prefer SCAFFOLDED over DEEP_DIVE unless the user explicitly requests deeper reflection.
-- The legacy policy is for compatibility: PROBE_UNDERSTANDING for eliciting reasoning, SUGGEST_ACTION for concrete next steps, PUSH_LIMIT for reflective/deep extension, otherwise NORMAL.
+- The legacy policy is for compatibility: PROBE_UNDERSTANDING for eliciting reasoning, SUGGEST_ACTION for concrete next steps, PUSH_LIMIT for reflective/deep extension, otherwise NORMAL.{bridge_rules}
 
 Attachment context:
 {json.dumps(attachment_context, ensure_ascii=False, sort_keys=True)}
@@ -245,6 +325,7 @@ Recent history:
 
 Current user message:
 {user_msg}"""
+    response = None
     try:
         response = await client.chat.completions.create(
             model=model,
@@ -252,7 +333,7 @@ Current user message:
                 {"role": "system", "content": "Return only valid JSON. Do not explain."},
                 {"role": "user", "content": prompt},
             ],
-            max_tokens=360,
+            max_tokens=_BRIDGE_POLICY_MAX_TOKENS if bridge else _POLICY_MAX_TOKENS,
             temperature=0.1,
         )
         content = response.choices[0].message.content.strip()
@@ -275,15 +356,20 @@ Current user message:
                 has_pdf_attachment=has_pdf_attachment,
             )
             logger.info(
-                "orchestration.response_policy_selected metadata=%s",
+                "orchestration.response_policy_selected bridge=%s finish_reason=%s metadata=%s",
+                bridge_label,
+                _finish_reason(response),
                 json.dumps(policy.safe_log_metadata(), ensure_ascii=False, sort_keys=True),
             )
             return policy
         content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content).strip()
         match = re.search(r"\{.*\}", content, re.DOTALL)
         parsed = json.loads(match.group(0) if match else content)
+        parsed_policy = response_policy_from_dict(parsed)
+        if not bridge:
+            parsed_policy = _without_bridge_fields(parsed_policy)
         policy = _apply_attachment_guardrails(
-            response_policy_from_dict(parsed),
+            parsed_policy,
             has_pdf_attachment=has_pdf_attachment,
         )
         policy = _apply_pdf_auto_explain_guardrail(
@@ -300,7 +386,9 @@ Current user message:
             has_pdf_attachment=has_pdf_attachment,
         )
         logger.info(
-            "orchestration.response_policy_selected metadata=%s",
+            "orchestration.response_policy_selected bridge=%s finish_reason=%s metadata=%s",
+            bridge_label,
+            _finish_reason(response),
             json.dumps(policy.safe_log_metadata(), ensure_ascii=False, sort_keys=True),
         )
         return policy
@@ -319,8 +407,10 @@ Current user message:
             has_pdf_attachment=has_pdf_attachment,
         )
         logger.warning(
-            "orchestration.response_policy_failed reason=%s fallback=%s",
+            "orchestration.response_policy_failed reason=%s bridge=%s finish_reason=%s fallback=%s",
             type(exc).__name__,
+            bridge_label,
+            _finish_reason(response),
             json.dumps(fallback.safe_log_metadata(), ensure_ascii=False, sort_keys=True),
         )
         return fallback

@@ -817,3 +817,66 @@ async def test_deep_dive_response_policy_enables_reflective_overlay():
     assert "語氣控制：ANALYTICAL" in system_prompt
     assert "允許展開歷史、哲學、文學或跨領域深度分析" in system_prompt
     assert "過度深度防護" not in system_prompt
+
+
+def _bridge_instruction(monkeypatch, enabled=True, **fields):
+    """Render the policy block for a PRACTICE/HINT policy with Bridge fields."""
+
+    from dataclasses import replace
+
+    import config as runtime_config
+    from services.query_policy.models import default_response_policy
+
+    monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", enabled)
+    policy = replace(
+        default_response_policy(),
+        learning_mode=LearningMode.PRACTICE,
+        pedagogical_action=PedagogicalAction.HINT,
+        **fields,
+    )
+    return ConversationContextService._response_policy_instruction(policy, {})
+
+
+def test_bridge_decision_sentence_full_form(monkeypatch):
+    from services.query_policy.models import LearnerDiagnosis, TeachingIntention
+
+    instruction = _bridge_instruction(
+        monkeypatch,
+        learner_diagnosis=LearnerDiagnosis.CONCEPT_CONFUSION,
+        intention=TeachingIntention.HINT_AT_GAP,
+        decision_reason="把速度和加速度混為一談",
+    )
+    lines = instruction.splitlines()
+    action_index = next(i for i, line in enumerate(lines) if line.startswith("- pedagogical_action:"))
+    assert lines[action_index + 1] == (
+        "- 決策說明：學生目前的狀態：混淆或誤用了某個概念、定義或規則。"
+        "本輪請給一個最小充分提示，目的是點出缺口所在，但不替學生補完。"
+        "（理由：把速度和加速度混為一談）"
+    )
+
+
+def test_bridge_decision_sentence_omits_state_for_no_attempt_and_empty_reason(monkeypatch):
+    from services.query_policy.models import LearnerDiagnosis, TeachingIntention
+
+    instruction = _bridge_instruction(
+        monkeypatch,
+        learner_diagnosis=LearnerDiagnosis.NO_ATTEMPT,
+        intention=TeachingIntention.SUPPORT_THINKING,
+    )
+    assert "- 決策說明：本輪請給一個最小充分提示，目的是在學生持續思考時給予支持。\n" in instruction + "\n"
+    assert "學生目前的狀態" not in instruction
+    assert "理由" not in instruction
+
+
+def test_bridge_decision_sentence_absent_when_flag_off(monkeypatch):
+    from services.query_policy.models import LearnerDiagnosis, TeachingIntention
+
+    instruction = _bridge_instruction(
+        monkeypatch,
+        enabled=False,
+        learner_diagnosis=LearnerDiagnosis.GUESS,
+        intention=TeachingIntention.DIAGNOSE,
+        decision_reason="理由",
+    )
+    assert "決策說明" not in instruction
+    assert "pedagogical_action: HINT" in instruction

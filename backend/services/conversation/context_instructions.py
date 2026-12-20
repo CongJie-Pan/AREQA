@@ -14,6 +14,73 @@ from services.query_policy.models import (
 )
 
 
+# Fixed zh-TW wording for the Bridge decision sentence (Wang et al., 2024,
+# Figure 6: "{error} {strategy} in order to {intention}"). Never model-generated.
+_BRIDGE_DIAGNOSIS_TEXT = {
+    "GUESS": "可能是猜的，尚未真正掌握概念",
+    "MISREAD_TASK": "誤解了題目或任務在問什麼",
+    "CONCEPT_CONFUSION": "混淆或誤用了某個概念、定義或規則",
+    "PARTIAL": "方向對了，但還沒完整到位",
+    "IMPRECISE": "大致正確，但用詞、符號或格式不夠精確",
+    "LOGIC_GAP": "推理中有跳步或不成立的環節",
+    "WEAK_EVIDENCE": "提出了主張或詮釋，但證據或文本依據不足",
+    "OVERSIMPLIFIED_CAUSE": "把多因的現象簡化成單一原因",
+    "CORRECT": "作答或理解是正確的",
+    "NOT_SURE": "有嘗試作答，但目前無法判斷理解狀態",
+}
+_BRIDGE_ACTION_TEXT = {
+    "ANSWER": "直接回答問題",
+    "EXPLAIN_PREREQ": "補一個必要的前置概念",
+    "MODEL_ANALOGY": "用相鄰例子或類比示範方法",
+    "DIAGNOSTIC_QUESTION": "問一個診斷性問題",
+    "HINT": "給一個最小充分提示",
+    "FEEDBACK": "回饋學生已寫出的想法",
+    "TRANSFER": "引導學生把方法用到新情境",
+}
+_BRIDGE_INTENTION_TEXT = {
+    "PROVIDE_INFO": "提供學生需要的資訊",
+    "DIAGNOSE": "找出學生的理解狀況或錯誤來源",
+    "ELICIT_REASONING": "讓學生說出或展開自己的推理",
+    "HINT_AT_GAP": "點出缺口所在，但不替學生補完",
+    "CORRECT_MISCONCEPTION": "釐清並修正特定誤解",
+    "BUILD_UNDERSTANDING": "幫助學生理解概念或解題方法",
+    "SUPPORT_THINKING": "在學生持續思考時給予支持",
+    "CONFIRM_PROGRESS": "讓學生知道自己是否已解出或走在正確方向",
+    "MOTIVATE": "鼓勵學生並維持投入",
+}
+
+
+def _enum_value(value: object, fallback: str) -> str:
+    return str(getattr(value, "value", value or fallback))
+
+
+def _bridge_decision_sentence(response_policy: ResponsePolicy) -> str:
+    """Render Bridge A→B→C as one sentence, or "" when the flag is off.
+
+    The diagnosis clause is omitted for NO_ATTEMPT and the reason clause when
+    the classifier gave none. ``decision_reason`` is already sanitized and
+    bounded; it goes only into this prompt, never into logs.
+    """
+
+    from config import settings
+
+    if not getattr(settings, "enable_bridge_decision", True):
+        return ""
+    diagnosis = _enum_value(getattr(response_policy, "learner_diagnosis", None), "NO_ATTEMPT")
+    action = _enum_value(getattr(response_policy, "pedagogical_action", None), "EXPLAIN_PREREQ")
+    intention = _enum_value(getattr(response_policy, "intention", None), "BUILD_UNDERSTANDING")
+    reason = str(getattr(response_policy, "decision_reason", "") or "")
+    state = _BRIDGE_DIAGNOSIS_TEXT.get(diagnosis)
+    sentence = f"學生目前的狀態：{state}。" if state else ""
+    sentence += (
+        f"本輪請{_BRIDGE_ACTION_TEXT.get(action, _BRIDGE_ACTION_TEXT['EXPLAIN_PREREQ'])}，"
+        f"目的是{_BRIDGE_INTENTION_TEXT.get(intention, _BRIDGE_INTENTION_TEXT['BUILD_UNDERSTANDING'])}。"
+    )
+    if reason:
+        sentence += f"（理由：{reason}）"
+    return f"\n- 決策說明：{sentence}"
+
+
 def _response_policy_instruction(
     response_policy: ResponsePolicy,
     overlays: dict[str, str],
@@ -129,6 +196,7 @@ def _response_policy_instruction(
         f"{('，' + learning_overlay) if learning_overlay else ''}"
         f"\n- learning_mode: {learning_mode_value}，{learning_mode_rules.get(learning_mode_value, learning_mode_rules['LEARN'])}"
         f"\n- pedagogical_action: {pedagogical_action_value}，{pedagogical_action_rules.get(pedagogical_action_value, pedagogical_action_rules['EXPLAIN_PREREQ'])}"
+        f"{_bridge_decision_sentence(response_policy)}"
         f"\n- evidence_mode: {response_policy.evidence_mode.value}"
         f"{('，' + evidence_overlay) if evidence_overlay else ''}"
         f"{style_reminder}"

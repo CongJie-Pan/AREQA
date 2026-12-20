@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from dataclasses import replace
 from typing import Any
 
 from services.conversation.answer_style import render_paper_overview_style
@@ -144,21 +145,10 @@ def _apply_attachment_guardrails(
             policy.attachment_task is AttachmentTask.PAPER_AUTO_EXPLAIN
             and policy.visual_support is VisualSupport.NONE
         ):
-            return ResponsePolicy(
-                task_intent=policy.task_intent,
-                answer_depth=policy.answer_depth,
-                tone=policy.tone,
-                structure=policy.structure,
-                followup_mode=policy.followup_mode,
+            return replace(
+                policy,
                 visual_support=VisualSupport.OPTIONAL,
                 visual_reason=VisualReason.ATTACHMENT_FIGURE_EXPLANATION,
-                learning_technique=policy.learning_technique,
-                learning_mode=policy.learning_mode,
-                pedagogical_action=policy.pedagogical_action,
-                evidence_mode=policy.evidence_mode,
-                attachment_task=policy.attachment_task,
-                attachment_reason=policy.attachment_reason,
-                legacy_policy=policy.legacy_policy,
             )
         return policy
     if (
@@ -166,21 +156,10 @@ def _apply_attachment_guardrails(
         and policy.attachment_reason is AttachmentReason.NO_ATTACHMENT
     ):
         return policy
-    return ResponsePolicy(
-        task_intent=policy.task_intent,
-        answer_depth=policy.answer_depth,
-        tone=policy.tone,
-        structure=policy.structure,
-        followup_mode=policy.followup_mode,
-        visual_support=policy.visual_support,
-        visual_reason=policy.visual_reason,
-        learning_technique=policy.learning_technique,
-        learning_mode=policy.learning_mode,
-        pedagogical_action=policy.pedagogical_action,
-        evidence_mode=policy.evidence_mode,
+    return replace(
+        policy,
         attachment_task=AttachmentTask.NONE,
         attachment_reason=AttachmentReason.NO_ATTACHMENT,
-        legacy_policy=policy.legacy_policy,
     )
 
 
@@ -241,12 +220,8 @@ def _apply_pdf_auto_explain_guardrail(
     ):
         return policy
 
-    guarded = ResponsePolicy(
-        task_intent=policy.task_intent,
-        answer_depth=policy.answer_depth,
-        tone=policy.tone,
-        structure=policy.structure,
-        followup_mode=policy.followup_mode,
+    guarded = replace(
+        policy,
         visual_support=(
             policy.visual_support
             if policy.visual_support is not VisualSupport.NONE
@@ -257,13 +232,8 @@ def _apply_pdf_auto_explain_guardrail(
             if policy.visual_support is not VisualSupport.NONE
             else VisualReason.ATTACHMENT_FIGURE_EXPLANATION
         ),
-        learning_technique=policy.learning_technique,
-        learning_mode=policy.learning_mode,
-        pedagogical_action=policy.pedagogical_action,
-        evidence_mode=policy.evidence_mode,
         attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN,
         attachment_reason=AttachmentReason.GENERIC_PAPER_EXPLANATION,
-        legacy_policy=policy.legacy_policy,
     )
     logger.info(
         "orchestration.response_policy_pdf_guardrail_applied reason=broad_pdf_auto_explain metadata=%s",
@@ -291,12 +261,8 @@ def _pdf_auto_explain_policy_from(
         None. Callers own structured logs at their decision boundary.
     """
 
-    return ResponsePolicy(
-        task_intent=policy.task_intent,
-        answer_depth=policy.answer_depth,
-        tone=policy.tone,
-        structure=policy.structure,
-        followup_mode=policy.followup_mode,
+    return replace(
+        policy,
         visual_support=(
             policy.visual_support
             if policy.visual_support is not VisualSupport.NONE
@@ -307,13 +273,8 @@ def _pdf_auto_explain_policy_from(
             if policy.visual_support is not VisualSupport.NONE
             else VisualReason.ATTACHMENT_FIGURE_EXPLANATION
         ),
-        learning_technique=policy.learning_technique,
-        learning_mode=policy.learning_mode,
-        pedagogical_action=policy.pedagogical_action,
-        evidence_mode=policy.evidence_mode,
         attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN,
         attachment_reason=reason,
-        legacy_policy=policy.legacy_policy,
     )
 
 

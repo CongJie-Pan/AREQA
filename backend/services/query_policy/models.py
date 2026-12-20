@@ -7,7 +7,8 @@ compatibility with orchestration, context assembly, visual services, and tests.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
@@ -135,6 +136,57 @@ class AttachmentReason(str, Enum):
     ATTACHMENT_OVERVIEW = "ATTACHMENT_OVERVIEW"
 
 
+class LearnerDiagnosis(str, Enum):
+    """Bridge step A: the learner's understanding state shown in the latest turn."""
+
+    NO_ATTEMPT = "NO_ATTEMPT"
+    GUESS = "GUESS"
+    MISREAD_TASK = "MISREAD_TASK"
+    CONCEPT_CONFUSION = "CONCEPT_CONFUSION"
+    PARTIAL = "PARTIAL"
+    IMPRECISE = "IMPRECISE"
+    LOGIC_GAP = "LOGIC_GAP"
+    WEAK_EVIDENCE = "WEAK_EVIDENCE"
+    OVERSIMPLIFIED_CAUSE = "OVERSIMPLIFIED_CAUSE"
+    CORRECT = "CORRECT"
+    NOT_SURE = "NOT_SURE"
+
+
+class TeachingIntention(str, Enum):
+    """Bridge step C: why the selected pedagogical action is used this turn."""
+
+    PROVIDE_INFO = "PROVIDE_INFO"
+    DIAGNOSE = "DIAGNOSE"
+    ELICIT_REASONING = "ELICIT_REASONING"
+    HINT_AT_GAP = "HINT_AT_GAP"
+    CORRECT_MISCONCEPTION = "CORRECT_MISCONCEPTION"
+    BUILD_UNDERSTANDING = "BUILD_UNDERSTANDING"
+    SUPPORT_THINKING = "SUPPORT_THINKING"
+    CONFIRM_PROGRESS = "CONFIRM_PROGRESS"
+    MOTIVATE = "MOTIVATE"
+
+
+DECISION_REASON_MAX_CHARS = 40
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def default_intention(learning_mode: "LearningMode") -> TeachingIntention:
+    """Return the Bridge intention used when the classifier gives none."""
+
+    if learning_mode is LearningMode.REFERENCE:
+        return TeachingIntention.PROVIDE_INFO
+    return TeachingIntention.BUILD_UNDERSTANDING
+
+
+def sanitize_decision_reason(value: Any) -> str:
+    """Bound the classifier's one-line reason; it is prompt-only and never logged."""
+
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(_CONTROL_CHARS.sub(" ", value).split())
+    return text[:DECISION_REASON_MAX_CHARS]
+
+
 ALLOWED_LEGACY_POLICIES = {
     "PROBE_UNDERSTANDING",
     "SUGGEST_ACTION",
@@ -169,6 +221,11 @@ class ResponsePolicy:
         attachment_reason: Sanitized reason for the attachment task decision.
         legacy_policy: Compatibility policy used by older orchestration code for
             token budgeting and tests.
+        learner_diagnosis: Bridge step A, the learner's understanding state.
+        intention: Bridge step C, the purpose of ``pedagogical_action``.
+            ``None`` resolves to a learning-mode default on construction.
+        decision_reason: The classifier's short reason for the A→B→C choice.
+            Prompt-only: never logged, persisted, or included in ``repr``.
 
     Compatibility:
         This object is an internal backend contract. It does not change the
@@ -190,6 +247,13 @@ class ResponsePolicy:
     attachment_task: AttachmentTask = AttachmentTask.NONE
     attachment_reason: AttachmentReason = AttachmentReason.NO_ATTACHMENT
     legacy_policy: str = "NORMAL"
+    learner_diagnosis: LearnerDiagnosis = LearnerDiagnosis.NO_ATTEMPT
+    intention: TeachingIntention | None = None
+    decision_reason: str = field(default="", repr=False)
+
+    def __post_init__(self) -> None:
+        if self.intention is None:
+            object.__setattr__(self, "intention", default_intention(self.learning_mode))
 
     def safe_log_metadata(self) -> dict[str, str]:
         """Return privacy-safe enum metadata for structured logs."""
@@ -209,6 +273,8 @@ class ResponsePolicy:
             "attachment_task": self.attachment_task.value,
             "attachment_reason": self.attachment_reason.value,
             "legacy_policy": self.legacy_policy,
+            "learner_diagnosis": self.learner_diagnosis.value,
+            "intention": self.intention.value,
         }
 
 
@@ -326,6 +392,14 @@ def response_policy_from_dict(payload: Any) -> ResponsePolicy:
             fallback.attachment_reason,
         ),
         legacy_policy=legacy_policy,
+        learner_diagnosis=_coerce_enum(
+            LearnerDiagnosis,
+            payload.get("learner_diagnosis"),
+            LearnerDiagnosis.NO_ATTEMPT,
+        ),
+        # None lets the policy derive the default from its learning mode.
+        intention=_coerce_enum(TeachingIntention, payload.get("intention"), None),
+        decision_reason=sanitize_decision_reason(payload.get("decision_reason")),
     )
 
 

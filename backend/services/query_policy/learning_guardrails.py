@@ -11,6 +11,7 @@ from services.query_policy.models import (
     AnswerDepth,
     EvidenceMode,
     FollowupMode,
+    LearnerDiagnosis,
     LearningMode,
     LearningTechnique,
     PedagogicalAction,
@@ -18,6 +19,7 @@ from services.query_policy.models import (
     ResponseStructure,
     ResponseTone,
     TaskIntent,
+    TeachingIntention,
     VisualReason,
     VisualSupport,
 )
@@ -159,6 +161,28 @@ def _normalize_learning_ownership(policy: ResponsePolicy) -> ResponsePolicy:
     )
 
 
+def _apply_bridge_guardrail(policy: ResponsePolicy) -> ResponsePolicy:
+    """Enforce the only hard Bridge rule without overriding direct answers.
+
+    REFERENCE turns are lookups, so a learner diagnosis there is a classifier
+    contradiction and is cleared; the learner is never questioned back. Outside
+    REFERENCE, NOT_SURE means the tutor diagnoses before teaching. All other
+    diagnosis/action/intention combinations stay with the model.
+    """
+
+    if policy.learning_mode is LearningMode.REFERENCE:
+        if policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT:
+            return policy
+        return replace(policy, learner_diagnosis=LearnerDiagnosis.NO_ATTEMPT)
+    if policy.learner_diagnosis is LearnerDiagnosis.NOT_SURE:
+        return replace(
+            policy,
+            pedagogical_action=PedagogicalAction.DIAGNOSTIC_QUESTION,
+            intention=TeachingIntention.DIAGNOSE,
+        )
+    return policy
+
+
 def _apply_learning_and_evidence_guardrails(
     policy: ResponsePolicy,
     *,
@@ -201,6 +225,9 @@ def _apply_learning_and_evidence_guardrails(
         evidence_mode=evidence_mode,
     )
     guarded = _normalize_learning_ownership(guarded)
+    guarded = _apply_bridge_guardrail(guarded)
+    # The two text overrides below replace the whole decision, so the model's
+    # diagnosis and reason no longer describe the served action.
     if _is_domain_orientation_request(user_msg):
         guarded = replace(
             guarded,
@@ -215,6 +242,9 @@ def _apply_learning_and_evidence_guardrails(
             visual_support=VisualSupport.NONE,
             visual_reason=VisualReason.NOT_NEEDED,
             legacy_policy="NORMAL",
+            learner_diagnosis=LearnerDiagnosis.NO_ATTEMPT,
+            intention=TeachingIntention.PROVIDE_INFO,
+            decision_reason="",
         )
     elif _is_broad_learning_start_request(user_msg):
         guarded = replace(
@@ -230,6 +260,9 @@ def _apply_learning_and_evidence_guardrails(
             visual_support=VisualSupport.NONE,
             visual_reason=VisualReason.NOT_NEEDED,
             legacy_policy="PROBE_UNDERSTANDING",
+            learner_diagnosis=LearnerDiagnosis.NO_ATTEMPT,
+            intention=TeachingIntention.DIAGNOSE,
+            decision_reason="",
         )
     if guarded != policy:
         logger.info(

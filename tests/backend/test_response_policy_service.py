@@ -822,3 +822,272 @@ def test_paper_auto_explain_instruction_contains_required_sections():
     assert "列點與表格只能作為輔助摘要" in instruction
     assert "研究結論" in instruction
     assert "局限與可延伸方向" in instruction
+
+
+# --- Bridge A→B→C decision (learner_diagnosis → pedagogical_action → intention) ---
+
+import json
+import logging
+from dataclasses import replace
+
+import config as runtime_config
+from services.query_policy.attachment_turn_policy import merge_attachment_turn_policy
+from services.query_policy.learning_guardrails import (
+    _apply_bridge_guardrail,
+    _apply_learning_and_evidence_guardrails,
+)
+from services.query_policy.models import (
+    LearnerDiagnosis,
+    ResponsePolicy,
+    TeachingIntention,
+)
+from services.query_policy.pdf_guardrails import (
+    _apply_attachment_guardrails,
+    _apply_pdf_auto_explain_guardrail,
+    _pdf_auto_explain_policy_from,
+)
+
+REASON_MARKER = "理由標記ZQX"
+USER_MARKER = "使用者原文標記QQV"
+
+BRIDGE_JSON = {
+    "learner_diagnosis": "CONCEPT_CONFUSION",
+    "task_intent": "ANSWER_EXAM",
+    "answer_depth": "SCAFFOLDED",
+    "tone": "TUTORING",
+    "structure": "STEP_BY_STEP",
+    "followup_mode": "REQUIRED",
+    "learning_mode": "PRACTICE",
+    "pedagogical_action": "HINT",
+    "legacy_policy": "PROBE_UNDERSTANDING",
+    "intention": "HINT_AT_GAP",
+    "decision_reason": REASON_MARKER,
+}
+
+
+def _bridge_client(payload, finish_reason="stop"):
+    content = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
+    client = MagicMock()
+    client.chat.completions.create = AsyncMock(
+        return_value=SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason=finish_reason)]
+        )
+    )
+    return client
+
+
+def _sent_prompt(client):
+    return client.chat.completions.create.await_args_list[0].kwargs
+
+
+@pytest.fixture
+def bridge_flag(monkeypatch):
+    def set_flag(value: bool):
+        monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", value)
+
+    set_flag(True)
+    return set_flag
+
+
+def _bridge_policy():
+    return replace(
+        default_response_policy(),
+        learning_mode=LearningMode.PRACTICE,
+        pedagogical_action=PedagogicalAction.HINT,
+        learner_diagnosis=LearnerDiagnosis.PARTIAL,
+        intention=TeachingIntention.ELICIT_REASONING,
+        decision_reason=REASON_MARKER,
+    )
+
+
+def test_bridge_fields_default_by_learning_mode():
+    policy = default_response_policy()
+    assert policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+    assert policy.intention is TeachingIntention.BUILD_UNDERSTANDING
+    assert policy.decision_reason == ""
+    reference = ResponsePolicy(
+        task_intent=TaskIntent.GENERAL_QA,
+        answer_depth=AnswerDepth.DIRECT,
+        tone=ResponseTone.PLAIN,
+        structure=ResponseStructure.SHORT,
+        followup_mode=FollowupMode.OPTIONAL,
+        learning_mode=LearningMode.REFERENCE,
+    )
+    assert reference.intention is TeachingIntention.PROVIDE_INFO
+    assert response_policy_from_legacy("PROBE_UNDERSTANDING").intention is TeachingIntention.BUILD_UNDERSTANDING
+
+
+def test_from_dict_parses_bridge_fields():
+    policy = response_policy_from_dict(BRIDGE_JSON)
+    assert policy.learner_diagnosis is LearnerDiagnosis.CONCEPT_CONFUSION
+    assert policy.intention is TeachingIntention.HINT_AT_GAP
+    assert policy.decision_reason == REASON_MARKER
+
+
+@pytest.mark.parametrize(
+    ("learning_mode", "expected_intention"),
+    [("REFERENCE", TeachingIntention.PROVIDE_INFO), ("LEARN", TeachingIntention.BUILD_UNDERSTANDING)],
+)
+def test_from_dict_unknown_or_missing_bridge_values_use_defaults(learning_mode, expected_intention):
+    unknown = response_policy_from_dict(
+        {"learning_mode": learning_mode, "learner_diagnosis": "CARELESS", "intention": "WHATEVER", "decision_reason": 42}
+    )
+    missing = response_policy_from_dict({"learning_mode": learning_mode})
+    for policy in (unknown, missing):
+        assert policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+        assert policy.intention is expected_intention
+        assert policy.decision_reason == ""
+
+
+def test_decision_reason_is_sanitized_and_capped():
+    policy = response_policy_from_dict({"decision_reason": "  先\n確認\t理解  " + "長" * 60})
+    assert policy.decision_reason.startswith("先 確認 理解 長")
+    assert len(policy.decision_reason) == 40
+    assert "\n" not in policy.decision_reason
+
+
+def test_safe_log_metadata_has_bridge_labels_but_never_reason():
+    policy = _bridge_policy()
+    metadata = policy.safe_log_metadata()
+    assert metadata["learner_diagnosis"] == "PARTIAL"
+    assert metadata["intention"] == "ELICIT_REASONING"
+    assert REASON_MARKER not in json.dumps(metadata, ensure_ascii=False)
+    assert REASON_MARKER not in repr(policy)
+
+
+def test_rebuild_paths_keep_bridge_fields():
+    """Every guardrail or merge that rebuilds a policy must carry A, C and the reason."""
+
+    base = _bridge_policy()
+    paper = replace(base, attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN)
+    with_stale_attachment = replace(base, attachment_task=AttachmentTask.PAPER_TARGETED_QA)
+    jev = replace(default_response_policy(), attachment_task=AttachmentTask.PAPER_AUTO_EXPLAIN, visual_support=VisualSupport.OPTIONAL)
+    rebuilt = [
+        _apply_attachment_guardrails(paper, has_pdf_attachment=True),
+        _apply_attachment_guardrails(with_stale_attachment, has_pdf_attachment=False),
+        _apply_pdf_auto_explain_guardrail(base, user_msg="explain this paper", has_pdf_attachment=True),
+        _pdf_auto_explain_policy_from(base),
+        merge_attachment_turn_policy(base, jev),
+        merge_attachment_turn_policy(base, default_response_policy()),
+        _apply_learning_and_evidence_guardrails(base, user_msg="最新的版本是什麼"),
+    ]
+    assert rebuilt[0].visual_support is VisualSupport.OPTIONAL
+    assert rebuilt[1].attachment_task is AttachmentTask.NONE
+    assert rebuilt[2].attachment_task is AttachmentTask.PAPER_AUTO_EXPLAIN
+    assert rebuilt[6].evidence_mode is EvidenceMode.CURRENT_REQUIRED
+    for policy in rebuilt:
+        assert policy.learner_diagnosis is LearnerDiagnosis.PARTIAL
+        assert policy.intention is TeachingIntention.ELICIT_REASONING
+        assert policy.decision_reason == REASON_MARKER
+
+
+def test_bridge_guardrail_not_sure_outside_reference_forces_diagnosis():
+    for mode in (LearningMode.LEARN, LearningMode.PRACTICE):
+        policy = _apply_bridge_guardrail(
+            replace(_bridge_policy(), learning_mode=mode, learner_diagnosis=LearnerDiagnosis.NOT_SURE)
+        )
+        assert policy.pedagogical_action is PedagogicalAction.DIAGNOSTIC_QUESTION
+        assert policy.intention is TeachingIntention.DIAGNOSE
+        assert policy.learner_diagnosis is LearnerDiagnosis.NOT_SURE
+
+
+@pytest.mark.parametrize("diagnosis", [LearnerDiagnosis.NOT_SURE, LearnerDiagnosis.CONCEPT_CONFUSION])
+def test_bridge_guardrail_reference_clears_diagnosis_and_keeps_answer(diagnosis):
+    reference = replace(
+        _bridge_policy(),
+        learning_mode=LearningMode.REFERENCE,
+        pedagogical_action=PedagogicalAction.ANSWER,
+        intention=TeachingIntention.PROVIDE_INFO,
+        learner_diagnosis=diagnosis,
+    )
+    policy = _apply_bridge_guardrail(reference)
+    assert policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+    assert policy.pedagogical_action is PedagogicalAction.ANSWER
+    assert policy.intention is TeachingIntention.PROVIDE_INFO
+
+
+def test_bridge_guardrail_leaves_other_combinations_to_the_model():
+    policy = replace(_bridge_policy(), learner_diagnosis=LearnerDiagnosis.LOGIC_GAP, pedagogical_action=PedagogicalAction.FEEDBACK)
+    assert _apply_bridge_guardrail(policy) is policy
+
+
+@pytest.mark.asyncio
+async def test_classifier_parses_bridge_json(bridge_flag):
+    client = _bridge_client(BRIDGE_JSON)
+    policy = await classify_response_policy_impl(client, "m", "我覺得是 B", [])
+    assert policy.learner_diagnosis is LearnerDiagnosis.CONCEPT_CONFUSION
+    assert policy.pedagogical_action is PedagogicalAction.HINT
+    assert policy.intention is TeachingIntention.HINT_AT_GAP
+    assert policy.decision_reason == REASON_MARKER
+    kwargs = _sent_prompt(client)
+    assert kwargs["max_tokens"] == 700
+    prompt = kwargs["messages"][1]["content"]
+    assert '"learner_diagnosis"' in prompt and '"intention"' in prompt and '"decision_reason"' in prompt
+    assert prompt.index('"learner_diagnosis"') < prompt.index('"pedagogical_action"') < prompt.index('"intention"')
+    assert "Bridge decision order" in prompt
+
+
+@pytest.mark.asyncio
+async def test_classifier_missing_or_illegal_bridge_values_use_defaults(bridge_flag):
+    payload = {k: v for k, v in BRIDGE_JSON.items() if k not in {"intention", "decision_reason"}}
+    payload["learner_diagnosis"] = "SOMETHING_ELSE"
+    policy = await classify_response_policy_impl(_bridge_client(payload), "m", "我覺得是 B", [])
+    assert policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+    assert policy.intention is TeachingIntention.BUILD_UNDERSTANDING
+    assert policy.decision_reason == ""
+    assert policy.pedagogical_action is PedagogicalAction.HINT
+
+
+@pytest.mark.asyncio
+async def test_classifier_applies_not_sure_guardrail(bridge_flag):
+    payload = dict(BRIDGE_JSON, learner_diagnosis="NOT_SURE", intention="SUPPORT_THINKING")
+    policy = await classify_response_policy_impl(_bridge_client(payload), "m", "我覺得是 B", [])
+    assert policy.pedagogical_action is PedagogicalAction.DIAGNOSTIC_QUESTION
+    assert policy.intention is TeachingIntention.DIAGNOSE
+
+
+@pytest.mark.asyncio
+async def test_classifier_flag_off_omits_bridge_prompt_and_fields(bridge_flag):
+    bridge_flag(False)
+    client = _bridge_client(dict(BRIDGE_JSON, learner_diagnosis="NOT_SURE"))
+    policy = await classify_response_policy_impl(client, "m", "我覺得是 B", [])
+    kwargs = _sent_prompt(client)
+    prompt = kwargs["messages"][1]["content"]
+    assert kwargs["max_tokens"] == 360
+    for token in ("learner_diagnosis", "intention", "decision_reason", "Bridge"):
+        assert token not in prompt
+    assert policy.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+    assert policy.intention is TeachingIntention.BUILD_UNDERSTANDING
+    assert policy.decision_reason == ""
+    # The NOT_SURE rule is inert when the flag is off.
+    assert policy.pedagogical_action is PedagogicalAction.HINT
+
+
+@pytest.mark.asyncio
+async def test_truncated_json_falls_back_and_logs_finish_reason_only(bridge_flag, caplog):
+    caplog.set_level(logging.INFO)
+    truncated = json.dumps(BRIDGE_JSON, ensure_ascii=False)[:120]
+    policy = await classify_response_policy_impl(_bridge_client(truncated, finish_reason="length"), "m", USER_MARKER, [])
+    assert policy == default_response_policy()
+    failed = next(r.getMessage() for r in caplog.records if "response_policy_failed" in r.getMessage())
+    assert "finish_reason=length" in failed and "bridge=on" in failed
+    assert truncated not in caplog.text
+    assert USER_MARKER not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_bridge_logs_contain_only_labels(bridge_flag, caplog):
+    caplog.set_level(logging.DEBUG)
+    payload = dict(BRIDGE_JSON, learner_diagnosis="NOT_SURE")
+    raw_output = json.dumps(payload, ensure_ascii=False)
+    await classify_response_policy_impl(_bridge_client(payload), "m", USER_MARKER, [{"role": "user", "content": USER_MARKER}])
+    selected = next(r.getMessage() for r in caplog.records if "response_policy_selected" in r.getMessage())
+    metadata = json.loads(selected.split("metadata=", 1)[1])
+    assert metadata["learner_diagnosis"] == "NOT_SURE"
+    assert metadata["intention"] == "DIAGNOSE"
+    assert "bridge=on finish_reason=stop" in selected
+    # The guardrail-applied event fired too; nothing anywhere leaks text.
+    assert "learning_guardrail_applied" in caplog.text
+    assert REASON_MARKER not in caplog.text
+    assert USER_MARKER not in caplog.text
+    assert raw_output not in caplog.text

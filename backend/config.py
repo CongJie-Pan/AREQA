@@ -201,6 +201,10 @@ class Settings(BaseSettings):
     # Rule-based learning action in the suggestion list. On by default;
     # set ENABLE_NEXT_STEP_SUGGESTION=false to turn it off without a code change.
     enable_next_step_suggestion: bool = True
+    # Bridge A→B→C decision (learner diagnosis → action → intention) in the EDF
+    # classifier and answer prompt. ENABLE_BRIDGE_DECISION=false restores the
+    # pre-Bridge classifier prompt and answer instructions.
+    enable_bridge_decision: bool = True
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
