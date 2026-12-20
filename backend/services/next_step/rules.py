@@ -28,7 +28,8 @@ _STATE_TO_CATEGORY = {
 # phrase when there is none. Variants of one category rotate so a learner who
 # stays in the same state is not shown the same sentence after every answer.
 # Each message carries exactly one intent so the existing teaching-policy
-# classifier can route it to a single learning mode.
+# classifier can route it to a single learning mode. The topic may be a concept,
+# a skill, a literary work or an event, so no copy may assume it is "used".
 _VARIANTS: dict[NextStepCategory, tuple[tuple[str, str], ...]] = {
     NextStepCategory.SWITCH_APPROACH: (
         ("換個方式，用更基礎的例子重講{topic}", "可以用更基礎的例子，重新講一次{topic}嗎？"),
@@ -36,14 +37,14 @@ _VARIANTS: dict[NextStepCategory, tuple[tuple[str, str], ...]] = {
         ("把{topic}拆成小步驟慢慢看", "請把{topic}拆成小步驟，先只講第一步。"),
     ),
     NextStepCategory.TRY_YOURSELF: (
-        ("自己試一題{topic}的練習", "出一題{topic}的練習題給我，先不要給答案。"),
+        ("自己試答一題關於{topic}的問題", "出一題關於{topic}的問題給我，先不要給答案。"),
         ("用自己的話解釋{topic}", "我想用自己的話解釋{topic}，請先問我一個引導問題。"),
-        ("看一個實際情境，判斷怎麼用{topic}", "給我一個會用到{topic}的實際情境，讓我自己判斷，先不要給答案。"),
+        ("換個新例子，檢查自己對{topic}的理解", "給我一個和{topic}有關的新例子，讓我自己判斷，先不要給答案。"),
     ),
     NextStepCategory.MOVE_FORWARD: (
         ("做一題檢核，確認真的懂了{topic}", "出一題檢核題，確認我真的懂了{topic}。"),
         ("找出關於{topic}的錯誤說法", "給我一個關於{topic}的常見錯誤說法，讓我找出哪裡錯了。"),
-        ("挑戰一題更難的{topic}應用", "出一題比較難的{topic}應用題給我，先不要給答案。"),
+        ("挑戰一題更深入的{topic}問題", "出一題更深入的{topic}問題給我，先不要給答案。"),
     ),
 }
 _GENERIC_TOPIC = "剛剛這個概念"

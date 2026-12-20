@@ -54,3 +54,13 @@ def test_awaiting_answer_offers_a_hint_instead_of_another_question():
 
 def test_topic_with_braces_is_inserted_literally():
     assert "「f{x}」" in build_action(NextStepCategory.TRY_YOURSELF, "f{x}")["message"]
+
+
+@pytest.mark.parametrize("category", list(NextStepCategory))
+@pytest.mark.parametrize("variant", range(3))
+def test_copy_fits_any_kind_of_topic(category, variant):
+    """A topic can be a literary work or an event, not only a skill: "判斷怎麼用「The Tempest」" made no sense."""
+    action = build_action(category, "The Tempest", variant=variant)
+    for skill_only in ("怎麼用", "應用", "的練習"):
+        assert skill_only not in action["text"]
+        assert skill_only not in action["message"]

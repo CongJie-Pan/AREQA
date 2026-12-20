@@ -210,6 +210,7 @@ export type TranslationKey =
   | 'thinkingPlaceholder'
   | 'suggestedQuestionsTitle'
   | 'nextStepRecommended'
+  | 'nextStepRecommendedHint'
   | 'messageTooLong'
   | 'maxAttachments'
   | 'unsupportedAttachment'
@@ -736,7 +737,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     replyPlaceholder: '回覆',
     thinkingPlaceholder: '正在努力思考...',
     suggestedQuestionsTitle: '下一步建議',
-    nextStepRecommended: '推薦',
+    nextStepRecommended: '依你的進度',
+    nextStepRecommendedHint: '根據你在這段對話中的學習狀況挑選的下一步，點一下就會開始。',
     messageTooLong: '訊息過長。上限為 {maxLength} 個字元。',
     maxAttachments: '每次最多可附加 {count} 個檔案。',
     unsupportedAttachment: '僅支援 PNG、JPEG、WEBP、GIF、PDF、TXT 與 Markdown 檔案。',
@@ -1237,7 +1239,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     replyPlaceholder: '回复',
     thinkingPlaceholder: '正在努力思考...',
     suggestedQuestionsTitle: '下一步建议',
-    nextStepRecommended: '推荐',
+    nextStepRecommended: '依你的进度',
+    nextStepRecommendedHint: '根据你在这段对话中的学习状况挑选的下一步，点一下就会开始。',
     messageTooLong: '讯息过长。上限为 {maxLength} 个字符。',
     maxAttachments: '每次最多可附加 {count} 个文件。',
     unsupportedAttachment: '仅支持 PNG、JPEG、WEBP、GIF、PDF、TXT 与 Markdown 文件。',
@@ -1738,7 +1741,8 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     replyPlaceholder: 'Reply',
     thinkingPlaceholder: 'Thinking...',
     suggestedQuestionsTitle: 'Next steps',
-    nextStepRecommended: 'Recommended',
+    nextStepRecommended: 'For your progress',
+    nextStepRecommendedHint: 'Picked from how your learning is going in this conversation. Click to start it.',
     messageTooLong: 'Message is too long. Limit: {maxLength} characters.',
     maxAttachments: 'You can attach up to {count} files at a time.',
     unsupportedAttachment: 'Only PNG, JPEG, WEBP, GIF, PDF, TXT, and Markdown files are supported.',

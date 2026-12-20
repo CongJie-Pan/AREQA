@@ -1,47 +1,98 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createStyles } from 'antd-style';
-import { Button, Space, Tag, Typography } from 'antd';
-import { MessageSquarePlus, Target } from 'lucide-react';
+import { Tooltip } from 'antd';
+import { CornerDownRight, Target } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import type { NextStepAction } from '@/services/nextStep';
 
-const { Text } = Typography;
+/* Rows are pulled out by ROW_INSET so their text lines up with the answer above
+   while the hover tint still has room around it. */
+const ROW_INSET = 10;
 
 const useStyles = createStyles(({ token, css }) => ({
-  container: {
-    marginTop: token.marginMD,
-    padding: token.paddingSM,
-    borderTop: `1px solid ${token.colorBorderSecondary}`,
-    width: '100%',
-  },
-  title: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: token.marginXXS,
-    marginBottom: token.marginSM,
-    fontSize: token.fontSizeSM,
-    color: token.colorTextSecondary,
-  },
-  questionButton: css`
-    justify-content: flex-start;
-    text-align: left;
-    height: auto;
-    white-space: normal;
-    padding: ${token.paddingXS}px ${token.paddingMD}px;
+  container: css`
+    margin-top: 20px;
+    width: 100%;
+  `,
+  title: css`
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: ${token.colorTextTertiary};
+  `,
+  list: css`
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-inline: -${ROW_INSET}px;
+  `,
+  row: css`
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 9px ${ROW_INSET}px;
+    border: 0;
     border-radius: ${token.borderRadiusLG}px;
-    background: ${token.colorBgContainer};
-    border: 1px solid ${token.colorBorder};
-    transition: all 0.2s ease;
+    background: transparent;
+    color: ${token.colorTextSecondary};
+    font: inherit;
     font-size: ${token.fontSize}px;
-    
-    &.ant-btn:hover {
-      background: ${token.colorPrimary} !important;
-      border-color: ${token.colorPrimary} !important;
-      color: #191919 !important;
-      transform: translateY(-1px);
-      box-shadow: ${token.boxShadowTertiary};
+    line-height: 1.5;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    & > svg {
+      flex-shrink: 0;
+      color: ${token.colorTextQuaternary};
+      transition: color 0.15s ease;
     }
+
+    &:hover:not(:disabled) {
+      background: ${token.colorFillTertiary};
+      color: ${token.colorText};
+    }
+
+    &:hover:not(:disabled) > svg {
+      color: ${token.colorPrimary};
+    }
+
+    &:focus-visible {
+      outline: 2px solid ${token.colorPrimary};
+      outline-offset: -2px;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  `,
+  rowText: css`
+    flex: 1;
+    min-width: 0;
+  `,
+  actionRow: css`
+    background: color-mix(in srgb, ${token.colorPrimary} 8%, transparent);
+    color: ${token.colorText};
+
+    & > svg {
+      color: ${token.colorPrimary};
+    }
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, ${token.colorPrimary} 14%, transparent);
+    }
+  `,
+  recommended: css`
+    flex-shrink: 0;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, ${token.colorPrimary} 16%, transparent);
+    color: ${token.colorPrimary};
+    font-size: 12px;
+    line-height: 18px;
   `,
   /* The action can arrive late and push the questions down; ignore clicks until they settle. */
   settling: css`
@@ -81,23 +132,6 @@ const useStyles = createStyles(({ token, css }) => ({
       &::after { animation: nextStepGlow 2.5s linear; }
     }
   `,
-  action: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: token.marginXS,
-    width: '100%',
-  },
-  actionIcon: {
-    flexShrink: 0,
-  },
-  actionText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  recommended: {
-    flexShrink: 0,
-    marginInlineEnd: 0,
-  },
 }));
 
 /** Time in view before the ring plays: entrance animations are done and the answer text has stopped moving it. */
@@ -142,13 +176,19 @@ const RecommendedAction: React.FC<RecommendedActionProps> = ({ action, onSelect,
       transition={{ duration: 0.3 }}
     >
       <div ref={ref} className={cx(styles.actionWrap, seen && styles.ripple)} data-testid="next-step-highlight" data-seen={seen}>
-        <Button className={styles.questionButton} onClick={onSelect} disabled={disabled} block data-testid="next-step-action">
-          <span className={styles.action}>
-            <Target size={14} aria-hidden className={styles.actionIcon} />
-            <span className={styles.actionText}>{action.text}</span>
-            <Tag color="gold" className={styles.recommended}>{t('nextStepRecommended')}</Tag>
-          </span>
-        </Button>
+        <Tooltip title={t('nextStepRecommendedHint')} placement="top" mouseEnterDelay={0.4}>
+          <button
+            type="button"
+            className={cx(styles.row, styles.actionRow)}
+            onClick={onSelect}
+            disabled={disabled}
+            data-testid="next-step-action"
+          >
+            <Target size={15} aria-hidden />
+            <span className={styles.rowText}>{action.text}</span>
+            <span className={styles.recommended}>{t('nextStepRecommended')}</span>
+          </button>
+        </Tooltip>
       </div>
     </motion.div>
   );
@@ -171,7 +211,7 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
   onActionSelect,
   disabled = false,
 }) => {
-  const { styles } = useStyles();
+  const { styles, cx } = useStyles();
   const { t } = useUserPreferences();
 
   if (!action && (!suggestions || suggestions.length === 0)) return null;
@@ -183,11 +223,8 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
       transition={{ duration: 0.4, delay: 0.2 }}
       className={styles.container}
     >
-      <div className={styles.title}>
-        <MessageSquarePlus size={14} />
-        <Text type="secondary">{t('suggestedQuestionsTitle')}</Text>
-      </div>
-      <Space orientation="vertical" style={{ width: '100%' }} size="small" className={action ? styles.settling : undefined}>
+      <div className={styles.title}>{t('suggestedQuestionsTitle')}</div>
+      <div className={cx(styles.list, action ? styles.settling : undefined)}>
         {action && (
           <RecommendedAction
             key={`${action.category}:${action.text}`}
@@ -200,17 +237,18 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
           />
         )}
         {suggestions.map((question, index) => (
-          <Button
+          <button
             key={index}
-            className={styles.questionButton}
+            type="button"
+            className={styles.row}
             onClick={() => onSelect(question)}
             disabled={disabled}
-            block
           >
-            {question}
-          </Button>
+            <CornerDownRight size={15} aria-hidden />
+            <span className={styles.rowText}>{question}</span>
+          </button>
         ))}
-      </Space>
+      </div>
     </motion.div>
   );
 };
