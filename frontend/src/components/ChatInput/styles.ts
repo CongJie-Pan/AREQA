@@ -214,15 +214,6 @@ export const useStyles = createStyles(({ css, token }) => ({
 
   // Chips and textarea share one box; the chips cover the start of the first
   // text line and the textarea indents that line by their measured width.
-  composerField: css`
-    position: relative;
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    /* As tall as the textarea, so top: 0 below is always the first text line. */
-    align-self: center;
-  `,
-
   modeTokens: css`
     position: absolute;
     top: 0;

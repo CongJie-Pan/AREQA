@@ -1066,7 +1066,7 @@ export function ChatInput({
         ) : (
           <>
             {/* Active modes sit inline after "+", as icon + name (icon only on narrow screens). */}
-            <div className={styles.composerField}>
+            <div className="areqa-chat-input-field">
             {hasModeToken && (
             <div ref={modeTokensRef} className={styles.modeTokens} data-testid="chat-input-mode-tokens">
             {createImageActive && (

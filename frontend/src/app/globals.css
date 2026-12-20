@@ -1561,6 +1561,17 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   gap: 8px;
 }
 
+/* Wraps the textarea and mode chips. Its flex width must exist before
+   hydration, or the field collapses and the right-side buttons drift left. */
+.areqa-chat-input-field {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* As tall as the textarea, so the mode chips' top: 0 is the first text line. */
+  align-self: center;
+}
+
 .areqa-chat-input-textarea {
   width: 0;
   min-width: 0;

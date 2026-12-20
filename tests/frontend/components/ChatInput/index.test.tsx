@@ -66,6 +66,22 @@ describe('ChatInput', () => {
     expect(shell).toContain('transition: none;');
   });
 
+  it('gives the text field its flex width from global CSS so the right-side buttons do not drift before hydration', () => {
+    const globals = readFileSync(
+      path.resolve(__dirname, '../../../../frontend/src/app/globals.css'), 'utf8',
+    );
+    // antd-style injects its CSS only after hydration; without this global rule the
+    // field collapses to zero width and the mic/voice buttons pack against "+".
+    const field = globals.match(/\.areqa-chat-input-field\s*{([^}]*)}/)?.[1] ?? '';
+    expect(field).toContain('display: flex;');
+    expect(field).toContain('flex: 1 1 auto;');
+    expect(field).toContain('min-width: 0;');
+
+    render(<ChatInput onSend={mockOnSend} />);
+    const input = screen.getByLabelText('訊息輸入框');
+    expect(input.parentElement).toHaveClass('areqa-chat-input-field');
+  });
+
   it('enables textarea scrolling only beyond the maximum height and remeasures on resize', () => {
     render(<ChatInput onSend={mockOnSend} />);
     const input = screen.getByLabelText('訊息輸入框') as HTMLTextAreaElement;
