@@ -3,10 +3,15 @@
 ``decision`` (the default) asks the Decisions API model (``MODEL_DECISION``);
 ``gemini`` keeps the chat-completions classifier. Any other value, including
 the retired ``jev``, ``shadow`` and ``jev_shadow``, serves the decision model.
+
+With Bridge on, a failed or late Bridge step is retried as one single-call
+decision when enough of ``POLICY_CLASSIFIER_TIMEOUT_MS`` is left; otherwise the
+turn falls back to the guarded default policy as before.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from time import perf_counter
 from typing import Any, Awaitable, Callable
@@ -15,10 +20,23 @@ from config import settings
 from services.query_policy.learning_guardrails import _apply_learning_and_evidence_guardrails
 from services.query_policy.models import ResponsePolicy, default_response_policy
 from services.query_policy.pdf_guardrails import _apply_attachment_guardrails, _apply_pdf_auto_explain_guardrail
-from services.query_policy.teaching_decision import classify_teaching_decision, policy_from_decision, previous_turn
+from services.query_policy.teaching_decision import (
+    BridgeStepFailed,
+    classify_teaching_decision,
+    policy_from_decision,
+    previous_turn,
+)
 
 logger = logging.getLogger(__name__)
 GeminiClassifier = Callable[[], Awaitable[ResponsePolicy]]
+
+# Kept out of the Bridge steps' budget so a single-call retry still fits in the
+# classifier timeout (one decision call measured ~190 ms locally, ~400 ms on Render).
+_SINGLE_CALL_RESERVE_MS = 400
+# Below this much time left the retry is skipped and the default policy serves.
+_MIN_SINGLE_CALL_MS = 250
+# Finish before the orchestration's own timeout cancels this task, so the outcome is logged.
+_TIMEOUT_MARGIN_MS = 50
 
 
 def serves_gemini() -> bool:
@@ -40,22 +58,44 @@ async def classify_decision_policy(
 
     Side Effects:
         Logs ``policy.decision_selected`` (labels and timing) or
-        ``policy.decision_failed`` (error type). Never logs learner text.
+        ``policy.decision_failed`` (error type), both with ``bridge_fallback``
+        (``none``, ``step_a`` or ``step_bc``). Never logs learner text.
     """
 
     started = perf_counter()
     bridge = settings.enable_bridge_decision
+    budget_ms = settings.policy_classifier_timeout_ms
+    context = previous_turn(chat_history)
+    bridge_fallback = "none"
+
+    def elapsed_ms() -> float:
+        return (perf_counter() - started) * 1000
+
     try:
-        decision = await classify_teaching_decision(client, user_msg, previous_turn(chat_history), bridge=bridge)
+        try:
+            bridge_budget_ms = budget_ms - _SINGLE_CALL_RESERVE_MS
+            decision = await classify_teaching_decision(
+                client, user_msg, context, bridge=bridge,
+                bridge_timeout_s=(bridge_budget_ms if bridge_budget_ms > 0 else budget_ms) / 1000,
+            )
+        except BridgeStepFailed as failed:
+            bridge_fallback = failed.step
+            remaining_ms = budget_ms - elapsed_ms() - _TIMEOUT_MARGIN_MS
+            if remaining_ms < _MIN_SINGLE_CALL_MS:
+                raise failed.cause from None
+            decision = await asyncio.wait_for(
+                classify_teaching_decision(client, user_msg, context, bridge=False), remaining_ms / 1000,
+            )
         policy = policy_from_decision(decision)
     except Exception as exc:
         logger.warning(
-            "policy.decision_failed reason=%s bridge=%s duration_ms=%.1f",
-            type(exc).__name__, "on" if bridge else "off", (perf_counter() - started) * 1000,
+            "policy.decision_failed reason=%s bridge=%s bridge_fallback=%s duration_ms=%.1f",
+            type(exc).__name__, "on" if bridge else "off", bridge_fallback, elapsed_ms(),
         )
         return _guarded(default_response_policy(), user_msg, has_pdf_attachment)
     logger.info(
-        "policy.decision_selected model=%s move=%s_%s depth=%s diagnosis=%s intention=%s bridge=%s duration_ms=%.1f",
+        "policy.decision_selected model=%s move=%s_%s depth=%s diagnosis=%s intention=%s bridge=%s "
+        "bridge_fallback=%s duration_ms=%.1f",
         settings.model_decision,
         policy.learning_mode.value,
         policy.pedagogical_action.value,
@@ -63,7 +103,8 @@ async def classify_decision_policy(
         policy.learner_diagnosis.value,
         policy.intention.value,
         "on" if bridge else "off",
-        (perf_counter() - started) * 1000,
+        bridge_fallback,
+        elapsed_ms(),
     )
     return _guarded(policy, user_msg, has_pdf_attachment)
 

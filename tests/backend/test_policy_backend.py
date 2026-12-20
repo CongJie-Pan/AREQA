@@ -1,5 +1,6 @@
 """Decision-model teaching decision, Bridge two-call order, and the gemini / decision backends."""
 
+import asyncio
 import logging
 from unittest.mock import AsyncMock, MagicMock
 
@@ -28,6 +29,7 @@ from services.query_policy.teaching_decision import (
     QUESTIONS,
     TEACHING_MOVES,
     TeachingDecision,
+    bounded_context,
     classify_teaching_decision,
     policy_from_decision,
     previous_turn,
@@ -127,16 +129,46 @@ def test_previous_turn_is_the_message_before_the_latest_user_turn():
 async def test_teaching_decision_sends_only_bounded_message_and_topic():
     client = _decision_client()
 
-    decision = await classify_teaching_decision(client, "x" * 5000, "y" * 900)
+    decision = await classify_teaching_decision(client, "x" * 5000, "a" * 200 + "y" * 400 + "z" * 300)
 
     client.with_options.assert_called_once_with(max_retries=0)
     post = client.with_options.return_value.post
     assert post.await_args.args == (DECISIONS_ENDPOINT,)
     body = post.await_args.kwargs["body"]
     assert body["model"] == runtime_config.settings.model_decision == "google/gemini-decision-2"
-    assert body["state"] == {"latest_user_message": "x" * 4000, "previous_topic": "y" * 500}
+    assert body["state"] == {"latest_user_message": "x" * 4000, "previous_topic": "a" * 200 + "…" + "z" * 300}
     assert set(body["questions"]) == set(QUESTIONS)
     assert decision.learning_mode == "PRACTICE"
+
+
+def test_bounded_context_keeps_the_closing_question_of_a_long_previous_turn():
+    answer = "開頭" * 100 + "中間的說明" * 200 + "你覺得普洛斯彼羅為什麼最後選擇原諒？"
+
+    bounded = bounded_context(answer)
+
+    assert bounded == answer[:200] + "…" + answer[-300:]
+    assert bounded.endswith("你覺得普洛斯彼羅為什麼最後選擇原諒？")
+    assert len(bounded) == 501
+
+
+@pytest.mark.parametrize("length", [0, 1, 499, 500])
+def test_bounded_context_keeps_short_turns_unchanged(length):
+    text = "字" * length
+
+    assert bounded_context(text) == text
+
+
+@pytest.mark.asyncio
+async def test_bridge_steps_send_the_bounded_previous_turn(monkeypatch):
+    monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", True)
+    client = _decision_client()
+    context = "說明" * 300 + "請你試著回答：這段獨白的重點是什麼？"
+
+    await classify_teaching_decision(client, "我覺得是在講放下", context)
+
+    for call in client.with_options.return_value.post.await_args_list:
+        assert call.kwargs["body"]["state"]["previous_topic"] == bounded_context(context)
+        assert call.kwargs["body"]["state"]["previous_topic"].endswith("這段獨白的重點是什麼？")
 
 
 @pytest.mark.asyncio
@@ -258,16 +290,131 @@ async def test_decision_backend_fails_soft_to_the_default_policy(monkeypatch, ca
     assert SECRET not in caplog.text
 
 
-@pytest.mark.asyncio
-async def test_decision_backend_bridge_second_call_failure_fails_soft(monkeypatch):
+def _scripted_client(*steps):
+    """A client whose calls follow ``steps`` in order: an exception (raised), a delay in seconds
+    (sleep, then answer), or None (answer at once). Answers cover whichever questions are asked."""
+
+    answers = {"teaching_move": "PRACTICE_HINT", "task_intent": "ANSWER_EXAM", "answer_depth": "DIRECT",
+               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE",
+               "learner_diagnosis": "PARTIAL", "intention": "HINT_AT_GAP"}
+    script = iter(steps)
+
+    async def post(*_args, body, **_kwargs):
+        step = next(script, None)
+        if isinstance(step, BaseException):
+            raise step
+        if isinstance(step, (int, float)):
+            await asyncio.sleep(step)
+        return {"answers": {name: {"choice": answers[name]} for name in body["questions"]}}
+
+    client = MagicMock()
+    client.with_options.return_value.post = AsyncMock(side_effect=post)
+    return client
+
+
+def _bodies(client):
+    return [call.kwargs["body"] for call in client.with_options.return_value.post.await_args_list]
+
+
+@pytest.fixture
+def bridge_on(monkeypatch):
     monkeypatch.setattr(runtime_config.settings, "enable_bridge_decision", True)
     monkeypatch.setattr(runtime_config.settings, "policy_classifier_backend", "decision")
-    client = _decision_client(teaching_move="PRACTICE_ANSWER")
+    monkeypatch.setattr(runtime_config.settings, "policy_classifier_timeout_ms", 1500)
 
-    result = await classify_with_backend(AsyncMock(), client, "hi", [])
 
-    assert client.with_options.return_value.post.await_count == 2
+@pytest.mark.asyncio
+async def test_step_a_failure_retries_one_single_call_decision(bridge_on, caplog):
+    client = _scripted_client(RuntimeError(SECRET))
+
+    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
+        result = await classify_with_backend(AsyncMock(), client, SECRET, [])
+
+    first, retry = _bodies(client)
+    assert "learner_diagnosis" in first["questions"]
+    assert set(retry["questions"]) == set(QUESTIONS)
+    assert (result.learning_mode, result.pedagogical_action) == (LearningMode.PRACTICE, PedagogicalAction.HINT)
+    assert result.learner_diagnosis is LearnerDiagnosis.NO_ATTEMPT
+    assert "bridge=on bridge_fallback=step_a" in caplog.text
+    assert "policy.decision_selected" in caplog.text
+    assert SECRET not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_step_bc_failure_retries_one_single_call_decision(bridge_on, caplog):
+    # Step B/C answers a move that was never offered, which decide() rejects.
+    client = _decision_client()
+    calls = []
+    original = client.with_options.return_value.post.side_effect
+
+    async def post(*args, body, **kwargs):
+        calls.append(body)
+        reply = await original(*args, body=body, **kwargs)
+        if len(calls) == 2:
+            reply["answers"]["teaching_move"] = {"choice": "PRACTICE_ANSWER"}
+        return reply
+
+    client.with_options.return_value.post.side_effect = post
+
+    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
+        result = await classify_with_backend(AsyncMock(), client, "我覺得是 B", [])
+
+    assert [set(body["questions"]) >= {"teaching_move"} for body in calls] == [False, True, True]
+    assert set(calls[2]["questions"]) == set(QUESTIONS)
+    assert "learner_diagnosis" not in calls[2]["state"]
+    assert (result.learning_mode, result.pedagogical_action) == (LearningMode.PRACTICE, PedagogicalAction.HINT)
+    assert "bridge=on bridge_fallback=step_bc" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_slow_bridge_step_times_out_and_the_retry_fits_in_the_budget(bridge_on, monkeypatch, caplog):
+    monkeypatch.setattr(runtime_config.settings, "policy_classifier_timeout_ms", 700)
+    # Bridge gets 700 - 400 = 300 ms; step A takes 1 s, so it times out and the retry runs.
+    client = _scripted_client(1.0)
+
+    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
+        result = await classify_with_backend(AsyncMock(), client, "hi", [])
+
+    assert len(_bodies(client)) == 2
+    assert result.pedagogical_action is PedagogicalAction.HINT
+    line = next(r.getMessage() for r in caplog.records if "policy.decision_selected" in r.getMessage())
+    assert "bridge_fallback=step_a" in line
+    assert float(line.rsplit("duration_ms=", 1)[1]) < 700
+
+
+@pytest.mark.asyncio
+async def test_no_retry_when_too_little_time_is_left(bridge_on, monkeypatch, caplog):
+    monkeypatch.setattr(runtime_config.settings, "policy_classifier_timeout_ms", 400)
+    monkeypatch.setattr(policy_backend, "_SINGLE_CALL_RESERVE_MS", 0)
+    # Bridge uses the whole 400 ms budget, so nothing is left for a retry.
+    client = _scripted_client(1.0)
+
+    with caplog.at_level(logging.WARNING, logger=policy_backend.__name__):
+        result = await classify_with_backend(AsyncMock(), client, "hi", [])
+
+    assert len(_bodies(client)) == 1
     assert result.pedagogical_action is default_response_policy().pedagogical_action
+    assert "policy.decision_failed reason=TimeoutError bridge=on bridge_fallback=step_a" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_failed_retry_falls_back_to_the_default_policy(bridge_on, caplog):
+    client = _scripted_client(RuntimeError("a"), RuntimeError("b"))
+
+    with caplog.at_level(logging.WARNING, logger=policy_backend.__name__):
+        result = await classify_with_backend(AsyncMock(), client, "hi", [])
+
+    assert len(_bodies(client)) == 2
+    assert result.pedagogical_action is default_response_policy().pedagogical_action
+    assert "policy.decision_failed reason=RuntimeError bridge=on bridge_fallback=step_a" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_successful_bridge_logs_no_fallback(bridge_on, caplog):
+    with caplog.at_level(logging.INFO, logger=policy_backend.__name__):
+        await classify_with_backend(AsyncMock(), _decision_client(), "hi", [])
+
+    assert "bridge=on bridge_fallback=none" in caplog.text
 
 
 @pytest.mark.asyncio

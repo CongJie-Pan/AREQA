@@ -9,12 +9,15 @@ learner's step.
 With ``ENABLE_BRIDGE_DECISION`` the decision follows Bridge's order in two
 calls: step A (learner_diagnosis) with the other context fields first, then
 steps B (teaching_move) and C (intention) with A in the state. The Decisions
-API returns choices only, so there is no decision_reason on this path.
+API returns choices only, so there is no decision_reason on this path. A step
+that fails raises ``BridgeStepFailed`` so the caller can retry without Bridge.
 """
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 
 from config import settings
@@ -136,6 +139,29 @@ class TeachingDecision:
         return self.teaching_move.split("_", 1)[0]
 
 
+# The previous turn is cut to its start and its end: AREQA usually closes an
+# answer with its guiding question, which step A needs to judge the reply to it.
+CONTEXT_HEAD_CHARS = 200
+CONTEXT_TAIL_CHARS = 300
+
+
+class BridgeStepFailed(Exception):
+    """A Bridge step failed or ran out of time; ``step`` is ``step_a`` or ``step_bc``."""
+
+    def __init__(self, step: str, cause: BaseException) -> None:
+        super().__init__(step)
+        self.step = step
+        self.cause = cause
+
+
+def bounded_context(text: str) -> str:
+    """Keep the first 200 and last 300 characters of a long previous turn."""
+
+    if len(text) <= CONTEXT_HEAD_CHARS + CONTEXT_TAIL_CHARS:
+        return text
+    return f"{text[:CONTEXT_HEAD_CHARS]}…{text[-CONTEXT_TAIL_CHARS:]}"
+
+
 def previous_turn(messages: list[dict[str, Any]]) -> str:
     """Return the message before the latest user turn, the only history the decision model receives."""
 
@@ -146,7 +172,7 @@ def previous_turn(messages: list[dict[str, Any]]) -> str:
 
 
 async def classify_teaching_decision(
-    client: Any, message: str, context: str, *, bridge: bool | None = None,
+    client: Any, message: str, context: str, *, bridge: bool | None = None, bridge_timeout_s: float | None = None,
 ) -> TeachingDecision:
     """Ask the decision model for the teaching decision.
 
@@ -155,19 +181,31 @@ async def classify_teaching_decision(
         message: Latest user message; sent to the provider, never logged.
         context: The turn before it (see ``previous_turn``).
         bridge: Override for ``ENABLE_BRIDGE_DECISION``; ``None`` reads settings.
+        bridge_timeout_s: Time both Bridge steps together may take; ``None`` is unbounded.
 
     Raises:
-        ValueError: When an answer is not one of the offered choices.
+        ValueError: When an answer is not one of the offered choices (single call).
+        BridgeStepFailed: When a Bridge step fails or exceeds ``bridge_timeout_s``.
     """
 
-    state: dict[str, Any] = {"latest_user_message": message[:4000], "previous_topic": context[:500]}
+    state: dict[str, Any] = {"latest_user_message": message[:4000], "previous_topic": bounded_context(context)}
     if not (settings.enable_bridge_decision if bridge is None else bridge):
         return TeachingDecision(**await decide(client, state, QUESTIONS))
-    step_a = await decide(client, state, _STEP_A_QUESTIONS)
+    deadline = None if bridge_timeout_s is None else perf_counter() + bridge_timeout_s
+
+    async def step(name: str, step_state: dict[str, Any], questions: dict[str, Any]) -> dict[str, str]:
+        try:
+            if deadline is None:
+                return await decide(client, step_state, questions)
+            return await asyncio.wait_for(decide(client, step_state, questions), max(deadline - perf_counter(), 0))
+        except Exception as exc:
+            raise BridgeStepFailed(name, exc) from exc
+
+    step_a = await step("step_a", state, _STEP_A_QUESTIONS)
     diagnosis = step_a["learner_diagnosis"]
     # Bridge: B and C are chosen knowing A, so A goes into the second call's state.
-    step_bc = await decide(
-        client,
+    step_bc = await step(
+        "step_bc",
         state | {"learner_diagnosis": f"{diagnosis}: {LEARNER_DIAGNOSIS_DEFINITIONS[diagnosis]}"},
         _STEP_BC_QUESTIONS,
     )
