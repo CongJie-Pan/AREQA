@@ -27,7 +27,9 @@ describe('SuggestedQuestions', () => {
       />
     );
 
-    expect(screen.getByText('下一步建議')).toBeInTheDocument();
+    // No visible heading: the list itself is labelled for assistive technology.
+    expect(screen.queryByText('下一步建議')).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '下一步建議' })).toBeInTheDocument();
     expect(screen.getByText('問題1')).toBeInTheDocument();
     expect(screen.getByText('問題2')).toBeInTheDocument();
     expect(screen.getByText('問題3')).toBeInTheDocument();
@@ -118,6 +120,11 @@ describe('SuggestedQuestions', () => {
     it('still appears when no questions were generated', () => {
       render(<SuggestedQuestions suggestions={[]} onSelect={vi.fn()} action={action} />);
       expect(screen.getByText('自己試一題')).toBeInTheDocument();
+    });
+
+    it('says why it is listed in a small line under its text', () => {
+      render(<SuggestedQuestions suggestions={mockSuggestions} onSelect={vi.fn()} action={action} />);
+      expect(screen.getByTestId('next-step-action')).toHaveTextContent('自己試一題依你的進度');
     });
   });
 });

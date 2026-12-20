@@ -6,62 +6,54 @@ import { motion } from 'framer-motion';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import type { NextStepAction } from '@/services/nextStep';
 
-/* Rows are pulled out by ROW_INSET so their text lines up with the answer above
-   while the hover tint still has room around it. */
-const ROW_INSET = 10;
-
 const useStyles = createStyles(({ token, css }) => ({
   container: css`
-    margin-top: 20px;
+    margin-top: 24px;
     width: 100%;
   `,
-  title: css`
-    margin-bottom: 6px;
-    font-size: 13px;
-    font-weight: 500;
-    color: ${token.colorTextTertiary};
-  `,
+  /* Rows sit in a flat list separated by hairlines; the action is wrapped, so
+     the divider goes on every direct child after the first, not on the rows. */
   list: css`
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin-inline: -${ROW_INSET}px;
+
+    & > * + * {
+      border-top: 1px solid ${token.colorBorderSecondary};
+    }
   `,
   row: css`
     display: flex;
     width: 100%;
-    align-items: center;
-    gap: 10px;
-    padding: 9px ${ROW_INSET}px;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 0;
     border: 0;
-    border-radius: ${token.borderRadiusLG}px;
     background: transparent;
-    color: ${token.colorTextSecondary};
+    color: ${token.colorText};
     font: inherit;
-    font-size: ${token.fontSize}px;
-    line-height: 1.5;
+    font-size: ${token.fontSizeLG}px;
+    line-height: 1.55;
     text-align: left;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: color 0.15s ease;
 
     & > svg {
       flex-shrink: 0;
-      color: ${token.colorTextQuaternary};
+      /* Centre the arrow on the first text line. */
+      margin-top: calc((1.55em - 18px) / 2);
+      color: ${token.colorTextSecondary};
       transition: color 0.15s ease;
     }
 
-    &:hover:not(:disabled) {
-      background: ${token.colorFillTertiary};
-      color: ${token.colorText};
-    }
-
+    &:hover:not(:disabled),
     &:hover:not(:disabled) > svg {
       color: ${token.colorPrimary};
     }
 
     &:focus-visible {
       outline: 2px solid ${token.colorPrimary};
-      outline-offset: -2px;
+      outline-offset: 2px;
+      border-radius: ${token.borderRadiusSM}px;
     }
 
     &:disabled {
@@ -69,30 +61,21 @@ const useStyles = createStyles(({ token, css }) => ({
       opacity: 0.5;
     }
   `,
-  rowText: css`
+  rowBody: css`
+    display: flex;
     flex: 1;
     min-width: 0;
+    flex-direction: column;
+    gap: 4px;
   `,
-  actionRow: css`
-    background: color-mix(in srgb, ${token.colorPrimary} 8%, transparent);
-    color: ${token.colorText};
-
-    & > svg {
-      color: ${token.colorPrimary};
-    }
-
-    &:hover:not(:disabled) {
-      background: color-mix(in srgb, ${token.colorPrimary} 14%, transparent);
-    }
-  `,
-  recommended: css`
-    flex-shrink: 0;
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: color-mix(in srgb, ${token.colorPrimary} 16%, transparent);
-    color: ${token.colorPrimary};
-    font-size: 12px;
-    line-height: 18px;
+  /* Small line under the action, like a source tag: says why it is listed. */
+  meta: css`
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: ${token.colorTextTertiary};
+    font-size: ${token.fontSizeSM}px;
+    line-height: 1.4;
   `,
   /* The action can arrive late and push the questions down; ignore clicks until they settle. */
   settling: css`
@@ -179,14 +162,19 @@ const RecommendedAction: React.FC<RecommendedActionProps> = ({ action, onSelect,
         <Tooltip title={t('nextStepRecommendedHint')} placement="top" mouseEnterDelay={0.4}>
           <button
             type="button"
-            className={cx(styles.row, styles.actionRow)}
+            className={styles.row}
             onClick={onSelect}
             disabled={disabled}
             data-testid="next-step-action"
           >
-            <Target size={15} aria-hidden />
-            <span className={styles.rowText}>{action.text}</span>
-            <span className={styles.recommended}>{t('nextStepRecommended')}</span>
+            <CornerDownRight size={18} aria-hidden />
+            <span className={styles.rowBody}>
+              <span>{action.text}</span>
+              <span className={styles.meta}>
+                <Target size={13} aria-hidden />
+                {t('nextStepRecommended')}
+              </span>
+            </span>
           </button>
         </Tooltip>
       </div>
@@ -223,8 +211,11 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
       transition={{ duration: 0.4, delay: 0.2 }}
       className={styles.container}
     >
-      <div className={styles.title}>{t('suggestedQuestionsTitle')}</div>
-      <div className={cx(styles.list, action ? styles.settling : undefined)}>
+      <div
+        role="group"
+        aria-label={t('suggestedQuestionsTitle')}
+        className={cx(styles.list, action ? styles.settling : undefined)}
+      >
         {action && (
           <RecommendedAction
             key={`${action.category}:${action.text}`}
@@ -244,8 +235,8 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
             onClick={() => onSelect(question)}
             disabled={disabled}
           >
-            <CornerDownRight size={15} aria-hidden />
-            <span className={styles.rowText}>{question}</span>
+            <CornerDownRight size={18} aria-hidden />
+            <span className={styles.rowBody}>{question}</span>
           </button>
         ))}
       </div>
