@@ -202,9 +202,9 @@ class Settings(BaseSettings):
     # set ENABLE_NEXT_STEP_SUGGESTION=false to turn it off without a code change.
     enable_next_step_suggestion: bool = True
     # Bridge A→B→C decision (learner diagnosis → action → intention) in the EDF
-    # classifier and answer prompt. Off by default: the classifier prompt and
-    # answer instructions stay pre-Bridge. ENABLE_BRIDGE_DECISION=true turns it on.
-    enable_bridge_decision: bool = False
+    # classifier and answer prompt. On by default; ENABLE_BRIDGE_DECISION=false
+    # restores the pre-Bridge classifier prompt and answer instructions.
+    enable_bridge_decision: bool = True
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
