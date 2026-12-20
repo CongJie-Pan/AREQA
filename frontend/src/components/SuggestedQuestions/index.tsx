@@ -31,7 +31,7 @@ const useStyles = createStyles(({ token, css }) => ({
     background: transparent;
     color: ${token.colorText};
     font: inherit;
-    font-size: ${token.fontSizeLG}px;
+    font-size: 17px;
     line-height: 1.55;
     text-align: left;
     cursor: pointer;
