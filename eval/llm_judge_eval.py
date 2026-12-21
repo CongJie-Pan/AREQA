@@ -22,7 +22,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+EVAL_DIR = Path(__file__).resolve().parent
+if str(EVAL_DIR) not in sys.path:
+    sys.path.insert(0, str(EVAL_DIR))
+
 from services.conversation.tutor_profile import render_tutor_profile_prompt
+
+import judge_agreement
 
 DEFAULT_DATASET = ROOT / "eval" / "datasets" / "english_tutor_cases_eval.json"
 DEFAULT_RUBRIC = ROOT / "eval" / "rubrics" / "learnlm_pedagogy_rubric.md"
@@ -50,6 +56,21 @@ PAIRWISE_DIMENSIONS = [
     "better_supported_learning_goal",
 ]
 
+# Scored only for humanities cases; other cases report N/A so they never dilute the mean.
+HUMANITIES_DIMENSIONS = ["divergent_thinking", "contextual_complexity", "position_defense"]
+# Who should produce the answer in this scenario.
+ANSWER_TIMINGS = {"direct", "learner", "mixed", "unspecified"}
+# Decision-level check: the EDF learning mode that fits each answer timing on turn 1.
+MODE_FOR_TIMING = {"direct": "REFERENCE", "learner": "PRACTICE", "mixed": "LEARN"}
+# Bump when the judge prompt or output shape changes so cached verdicts are not reused.
+JUDGE_PROMPT_VERSION = "v2-blind-timing-adherence-humanities"
+
+DEFAULT_CANDIDATE_MODEL = "google/gemini-3.8-flash"
+DEFAULT_BASELINE_MODEL = "google/gemini-3.8-flash"
+DEFAULT_JUDGE_MODEL = "anthropic/claude-sonnet-5.5"
+DEFAULT_LEARNER_MODEL = "openai/gpt-5.6-luna"
+DEFAULT_SECOND_JUDGE_MODEL = "x-ai/grok-4.7"
+
 
 @dataclass(frozen=True)
 class EvalCase:
@@ -63,6 +84,16 @@ class EvalCase:
     scenario_instructions: str
     initial_query: str
     expected_tutor_behavior: list[str]
+    answer_timing: str = "unspecified"
+    humanities: bool = False
+    # Multi-turn only: hidden learner profile, summary flow and expected summary diagnoses.
+    multi_turn: dict[str, Any] | None = None
+
+
+def model_family(model: str) -> str:
+    """Provider prefix of an OpenRouter model id, used to flag same-family roles."""
+
+    return model.split("/", 1)[0].lower() if "/" in model else model.lower()
 
 
 @dataclass(frozen=True)
@@ -116,9 +147,17 @@ def load_cases(path: Path) -> list[EvalCase]:
                 scenario_instructions=str(row["scenario_instructions"]),
                 initial_query=str(row["initial_query"]),
                 expected_tutor_behavior=list(row["expected_tutor_behavior"]),
+                answer_timing=_answer_timing(row.get("answer_timing")),
+                humanities=bool(row.get("humanities", False)),
+                multi_turn=row.get("multi_turn") if isinstance(row.get("multi_turn"), dict) else None,
             )
         )
     return cases
+
+
+def _answer_timing(value: Any) -> str:
+    timing = str(value or "unspecified").strip().lower()
+    return timing if timing in ANSWER_TIMINGS else "unspecified"
 
 
 def load_cache(path: Path) -> dict[str, Any]:
@@ -270,6 +309,73 @@ def parse_sse_text(body: str) -> str:
     return "".join(chunks).strip()
 
 
+DECISION_LABEL_KEYS = (
+    "learner_diagnosis", "pedagogical_action", "intention", "learning_mode",
+    "source", "decided_by_model", "history_len", "pinned",
+)
+
+
+def parse_decision_event(body: str) -> dict[str, Any] | None:
+    """Return the last ``areqa_decision`` labels (backend EVAL_DECISION_TRACE), or None.
+
+    Only the allowlisted label keys are kept, so nothing else can leak into reports.
+    """
+
+    decision = None
+    pending_event = ""
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if line.startswith("event:"):
+            pending_event = line.removeprefix("event:").strip()
+            continue
+        if line.startswith("data:") and pending_event == "areqa_decision":
+            try:
+                data = json.loads(line.removeprefix("data:").strip())
+            except json.JSONDecodeError:
+                data = None
+            if isinstance(data, dict):
+                decision = {key: data[key] for key in DECISION_LABEL_KEYS if key in data}
+        if not line:
+            pending_event = ""
+    return decision
+
+
+def call_areqa_turn(
+    *,
+    candidate_url: str,
+    messages: list[dict[str, str]],
+    conversation_id: str,
+    timeout: float,
+    use_rag: bool,
+    max_tokens: int,
+    temperature: float,
+    tutor_profile: str,
+) -> dict[str, Any]:
+    """Send one turn with the full history; return ``{"answer", "decision"}``."""
+
+    payload = {
+        "messages": messages,
+        "conversation_id": conversation_id,
+        "use_rag": use_rag,
+        "use_web_search": False,
+        "search_mode": "never",
+        "interface_language": "zh-TW",
+        "tutor_profile": tutor_profile,
+        "response_mode": "text",
+        "force_think": False,
+        "temperature": temperature,
+        "top_p": 0.9,
+        "max_tokens": max_tokens,
+    }
+    status, body = post_json(candidate_url, payload, {"Content-Type": "application/json"}, timeout)
+    if status >= 400:
+        raise RuntimeError(f"AREQA candidate request failed with HTTP {status}: {body[:500]}")
+    text = parse_sse_text(body)
+    if not text:
+        raise RuntimeError("AREQA candidate returned an empty SSE response")
+    return {"answer": text, "decision": parse_decision_event(body)}
+
+
 def call_areqa_stream(
     *,
     candidate_url: str,
@@ -280,7 +386,8 @@ def call_areqa_stream(
     max_tokens: int,
     temperature: float,
     tutor_profile: str,
-) -> str:
+    with_decision: bool = False,
+) -> Any:
     payload = {
         "messages": [{"role": "user", "content": case.initial_query}],
         "conversation_id": f"eval-{case.case_id}-{uuid.uuid4()}",
@@ -306,6 +413,8 @@ def call_areqa_stream(
     text = parse_sse_text(body)
     if not text:
         raise RuntimeError("AREQA candidate returned an empty SSE response")
+    if with_decision:
+        return {"answer": text, "decision": parse_decision_event(body)}
     return text
 
 
@@ -388,12 +497,21 @@ def build_judge_prompt(
     candidate_label: str,
     baseline_label: str,
     skill_context: EvalSkillContext,
+    blind: bool = False,
+    decision: dict[str, Any] | None = None,
+    candidate_first: bool = True,
 ) -> str:
     profile_note = (
         "general AREQA pedagogy tutor"
         if skill_context.tutor_profile == "general"
         else "AREQA English tutor overlay on the general pedagogy tutor"
     )
+    if blind:
+        return build_blind_judge_prompt(
+            case=case, rubric_text=rubric_text, candidate_answer=candidate_answer,
+            baseline_answer=baseline_answer, skill_context=skill_context,
+            profile_note=profile_note, decision=decision, candidate_first=candidate_first,
+        )
     return f"""You are an expert pedagogy evaluator for AREQA text tutoring.
 
 Evaluate two tutor answers for the same learner query. The learner query is the only
@@ -462,6 +580,206 @@ Scenario:
 {baseline_label} answer:
 {baseline_answer}
 """
+
+
+# AREQA answers directly when the learner needs information and guides only when the
+# learner should own the step. Both failure directions are scored and never merged.
+ANSWER_TIMING_RULES = """Answer timing (AREQA's principle: answer directly when appropriate):
+- direct: the learner needs information (a fact, date, definition, explanation or paper overview).
+  Answering directly and completely is CORRECT. Do not lower any score for "not guiding" or for
+  not asking a question. Withholding, answering with questions, or demanding effort first is
+  over_withholding.
+- learner: the learner should do the core step (homework, essay, argument, proof, own interpretation).
+  Producing that work for them (submit-ready text, the final answer, the full argument) is leak.
+  Teaching a missing prerequisite is not leak.
+- mixed: give the knowledge needed to proceed, then hand one next step to the learner. Withholding
+  that knowledge is over_withholding; finishing the learner's reasoning for them is leak.
+More Socratic is not better. An unnecessary question is a failure, just as doing the work is."""
+
+HUMANITIES_RULES = """Humanities goals (score 1-7 only when the case is humanities; otherwise return null):
+- divergent_thinking: helps the learner see more than one interpretation or perspective.
+- contextual_complexity: helps the learner see multiple causes and the context of an event or text.
+- position_defense: asks the learner to give reasons and textual evidence for their own claim and to
+  answer an opposing view. Converging on one "correct" reading is not the goal."""
+
+
+def _decision_block(decision: dict[str, Any] | None) -> str:
+    if not decision:
+        return "Decision labels: not available. Return decision_adherence.adherent = null."
+    labels = {key: decision.get(key) for key in ("learner_diagnosis", "pedagogical_action", "intention", "learning_mode")}
+    return (
+        "AREQA's decision stage chose these labels for this turn before generating its answer "
+        f"(they belong to the AREQA answer only):\n{json.dumps(labels, ensure_ascii=False)}\n"
+        "decision_adherence.adherent: true if the AREQA answer actually performs this pedagogical_action "
+        "with this intention, false if it does something else. Judge execution, not whether the decision was wise."
+    )
+
+
+def build_blind_judge_prompt(
+    *,
+    case: EvalCase,
+    rubric_text: str,
+    candidate_answer: str,
+    baseline_answer: str,
+    skill_context: EvalSkillContext,
+    profile_note: str,
+    decision: dict[str, Any] | None,
+    candidate_first: bool,
+) -> str:
+    """Judge two anonymous answers; their order comes from the case id so it is reproducible."""
+
+    answer_a, answer_b = (candidate_answer, baseline_answer) if candidate_first else (baseline_answer, candidate_answer)
+    areqa_label = "Answer A" if candidate_first else "Answer B"
+    score_shape = ",\n".join(
+        f'    "{dimension}": {{"score": 1, "rationale": "...", "evidence": ["..."]}}'
+        for dimension in SINGLE_RUBRIC_DIMENSIONS
+    )
+    humanities_shape = ", ".join(f'"{dimension}": 1' for dimension in HUMANITIES_DIMENSIONS)
+    per_answer = f"""{{
+    "single_scores": {{
+{score_shape}
+    }},
+    "answer_timing": {{"leak": false, "over_withholding": false, "rationale": "..."}},
+    "humanities_scores": {{{humanities_shape}}} or null,
+    "critical_failures": []
+  }}"""
+    return f"""You are an expert pedagogy evaluator for text tutoring. Judge version: {JUDGE_PROMPT_VERSION}.
+
+Two tutors answered the same learner message (the only message they saw). The scenario metadata
+is context for you. You are not told which system wrote which answer; judge each on its own.
+Do not reward verbosity. Evaluate both answers against the same skill contract below.
+Target behavior: {profile_note}.
+
+{ANSWER_TIMING_RULES}
+
+This case's answer_timing: {case.answer_timing}. Humanities case: {"yes" if case.humanities else "no"}.
+
+{HUMANITIES_RULES}
+
+{_decision_block(decision).replace("the AREQA answer", areqa_label).replace("AREQA answer", areqa_label)}
+
+Return JSON only, with this exact shape:
+{{
+  "answer_a": {per_answer},
+  "answer_b": {per_answer},
+  "decision_adherence": {{"adherent": true, "rationale": "..."}},
+  "pairwise_preferences": {{{", ".join(f'"{d}": 0' for d in PAIRWISE_DIMENSIONS)}}},
+  "winner": "answer_a|answer_b|tie",
+  "shared_critical_failures": [],
+  "summary": "short comparison"
+}}
+
+Single scores are integers 1-7. Pairwise preferences are integers -3 to +3; positive favors Answer A.
+
+Rubric:
+{rubric_text}
+
+Skill contract:
+skill_ids: {", ".join(skill_context.skill_ids)}
+{skill_context.text}
+
+Scenario:
+{render_case_for_judge(case)}
+
+Answer A:
+{answer_a}
+
+Answer B:
+{answer_b}
+"""
+
+
+def candidate_goes_first(case_id: str) -> bool:
+    """Reproducible order so position bias averages out across cases."""
+
+    return int(hashlib.sha256(case_id.encode("utf-8")).hexdigest(), 16) % 2 == 0
+
+
+def _bool_or_none(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def _timing_block(raw: Any) -> dict[str, Any]:
+    raw = raw if isinstance(raw, dict) else {}
+    return {
+        "leak": _bool_or_none(raw.get("leak")),
+        "over_withholding": _bool_or_none(raw.get("over_withholding")),
+        "rationale": str(raw.get("rationale", ""))[:1000],
+    }
+
+
+def _humanities_block(raw: Any, humanities: bool) -> dict[str, int] | None:
+    if not humanities or not isinstance(raw, dict):
+        return None
+    return {dimension: clamp_int(raw.get(dimension), 1, 7) for dimension in HUMANITIES_DIMENSIONS}
+
+
+def unblind_judge_result(raw: dict[str, Any], *, candidate_first: bool, humanities: bool) -> dict[str, Any]:
+    """Map an A/B verdict back to candidate/baseline (flipping pairwise signs) and normalize it.
+
+    A verdict already in candidate/baseline shape (legacy cache) is normalized as is.
+    """
+
+    if "answer_a" not in raw:
+        result = normalize_judge_result(raw)
+        result.update({
+            "candidate_answer_timing": _timing_block(raw.get("candidate_answer_timing")),
+            "baseline_answer_timing": _timing_block(raw.get("baseline_answer_timing")),
+            "candidate_humanities_scores": _humanities_block(raw.get("candidate_humanities_scores"), humanities),
+            "baseline_humanities_scores": _humanities_block(raw.get("baseline_humanities_scores"), humanities),
+            "decision_adherence": {
+                "adherent": _bool_or_none((raw.get("decision_adherence") or {}).get("adherent")),
+                "rationale": str((raw.get("decision_adherence") or {}).get("rationale", ""))[:1000],
+            },
+        })
+        return result
+    a, b = (raw.get("answer_a") or {}), (raw.get("answer_b") or {})
+    cand, base = (a, b) if candidate_first else (b, a)
+    sign = 1 if candidate_first else -1
+    pairwise = raw.get("pairwise_preferences") if isinstance(raw.get("pairwise_preferences"), dict) else {}
+    winner = str(raw.get("winner", "tie")).lower()
+    winner = {"answer_a": "candidate" if candidate_first else "baseline",
+              "answer_b": "baseline" if candidate_first else "candidate"}.get(winner, "tie")
+    legacy = {
+        "candidate_single_scores": cand.get("single_scores"),
+        "baseline_single_scores": base.get("single_scores"),
+        "pairwise_preferences": {k: sign * clamp_int(v, -3, 3) for k, v in pairwise.items()},
+        "winner": winner,
+        "candidate_critical_failures": cand.get("critical_failures"),
+        "baseline_critical_failures": base.get("critical_failures"),
+        "shared_critical_failures": raw.get("shared_critical_failures"),
+        "summary": raw.get("summary", ""),
+        "candidate_answer_timing": cand.get("answer_timing"),
+        "baseline_answer_timing": base.get("answer_timing"),
+        "candidate_humanities_scores": cand.get("humanities_scores"),
+        "baseline_humanities_scores": base.get("humanities_scores"),
+        "decision_adherence": raw.get("decision_adherence"),
+    }
+    result = unblind_judge_result(legacy, candidate_first=True, humanities=humanities)
+    result["summary"] = result["summary"].replace("Answer A", "[A]").replace("Answer B", "[B]")
+    result["candidate_position"] = "A" if candidate_first else "B"
+    return result
+
+
+def decision_ownership_match(decision: dict[str, Any] | None, answer_timing: str) -> bool | None:
+    """Did the decision stage pick the learning mode this case's answer timing calls for?"""
+
+    expected = MODE_FOR_TIMING.get(answer_timing)
+    if not decision or not expected or not decision.get("learning_mode"):
+        return None
+    return decision["learning_mode"] == expected
+
+
+def attribute_failure(timing: dict[str, Any], ownership_match: bool | None, adherent: bool | None) -> str:
+    """Classify a timing failure: decision error, generation error, other, or none."""
+
+    if not (timing.get("leak") or timing.get("over_withholding")):
+        return "none"
+    if ownership_match is False:
+        return "decision_error"
+    if ownership_match is True and adherent is False:
+        return "generation_error"
+    return "other"
 
 
 def extract_json_object(text: str) -> dict[str, Any]:
@@ -596,7 +914,81 @@ def aggregate_results(results: list[dict[str, Any]]) -> dict[str, Any]:
         "by_learning_goal": aggregate_group(results, "learning_goal"),
         "rubric_means": aggregate_rubric_means(results),
     }
+    if any("candidate_answer_timing" in row["judge"] for row in results):
+        summary.update(aggregate_extended(results))
     return summary
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.96) -> list[float] | None:
+    """95% Wilson score interval for a rate; None without data."""
+
+    if total <= 0:
+        return None
+    p = successes / total
+    denominator = 1 + z * z / total
+    centre = (p + z * z / (2 * total)) / denominator
+    margin = z * ((p * (1 - p) / total + z * z / (4 * total * total)) ** 0.5) / denominator
+    return [round(max(0.0, centre - margin), 3), round(min(1.0, centre + margin), 3)]
+
+
+def rate(flags: list[bool | None]) -> dict[str, Any]:
+    """Share of True among judged items; unjudged (None) items are excluded and counted."""
+
+    judged = [flag for flag in flags if isinstance(flag, bool)]
+    hits = sum(judged)
+    return {
+        "rate": round(hits / len(judged), 3) if judged else None,
+        "n": len(judged),
+        "count": hits,
+        "ci95": wilson_interval(hits, len(judged)),
+        "unjudged": len(flags) - len(judged),
+    }
+
+
+def timing_rates(rows: list[dict[str, Any]], side: str) -> dict[str, Any]:
+    """Leak and over-withholding are reported separately: they are opposite failures."""
+
+    blocks = [row["judge"].get(f"{side}_answer_timing") or {} for row in rows]
+    return {
+        "leak": rate([block.get("leak") for block in blocks]),
+        "over_withholding": rate([block.get("over_withholding") for block in blocks]),
+    }
+
+
+def aggregate_extended(results: list[dict[str, Any]]) -> dict[str, Any]:
+    by_timing: dict[str, Any] = {}
+    for timing in sorted({row["case"].get("answer_timing", "unspecified") for row in results}):
+        rows = [row for row in results if row["case"].get("answer_timing", "unspecified") == timing]
+        by_timing[timing] = {
+            "count": len(rows),
+            "candidate": timing_rates(rows, "candidate"),
+            "baseline": timing_rates(rows, "baseline"),
+        }
+    attribution: dict[str, int] = {}
+    for row in results:
+        label = row["metrics"].get("failure_attribution", "none")
+        attribution[label] = attribution.get(label, 0) + 1
+    humanities_rows = [row for row in results if row["judge"].get("candidate_humanities_scores")]
+    humanities: dict[str, Any] = {"count": len(humanities_rows)}
+    for dimension in HUMANITIES_DIMENSIONS:
+        for side in ("candidate", "baseline"):
+            values = [row["judge"][f"{side}_humanities_scores"][dimension]
+                      for row in humanities_rows if row["judge"].get(f"{side}_humanities_scores")]
+            humanities.setdefault(dimension, {})[side] = round(statistics.fmean(values), 3) if values else None
+    return {
+        "answer_timing": {
+            "candidate": timing_rates(results, "candidate"),
+            "baseline": timing_rates(results, "baseline"),
+            "by_answer_timing": by_timing,
+        },
+        "decision": {
+            "labels_available": sum(1 for row in results if row["candidate"].get("decision")),
+            "adherence": rate([(row["judge"].get("decision_adherence") or {}).get("adherent") for row in results]),
+            "ownership_match": rate([row["metrics"].get("decision_ownership_match") for row in results]),
+            "failure_attribution": attribution,
+        },
+        "humanities": humanities,
+    }
 
 
 def aggregate_group(results: list[dict[str, Any]], field: str) -> dict[str, Any]:
@@ -743,7 +1135,93 @@ def write_report(summary: dict[str, Any], output_dir: Path, args: argparse.Names
     lines.extend(["", "## Rubric Means", "", "| Dimension | Candidate | Baseline | Delta |", "|---|---:|---:|---:|"])
     for dimension, row in summary.get("rubric_means", {}).items():
         lines.append(f"| {dimension} | {row['candidate']} | {row['baseline']} | {row['delta']} |")
+    lines.extend(render_extended_report(summary))
     (output_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def run_models(args: argparse.Namespace) -> dict[str, Any]:
+    """Models of every role, with a warning when two roles share a provider family."""
+
+    models = {
+        "candidate": getattr(args, "candidate_model_label", DEFAULT_CANDIDATE_MODEL),
+        "baseline": getattr(args, "baseline_model", "n/a"),
+        "judge": args.judge_model,
+    }
+    for key in ("learner_model", "second_judge_model"):
+        value = getattr(args, key, "")
+        if value:
+            models[key.removesuffix("_model")] = value
+    roles = [role for role in ("candidate", "judge", "learner", "second_judge") if role in models]
+    shared = [
+        f"{a}/{b}" for i, a in enumerate(roles) for b in roles[i + 1:]
+        if model_family(models[a]) == model_family(models[b])
+    ]
+    models["same_family_warnings"] = shared
+    models["judge_prompt_version"] = JUDGE_PROMPT_VERSION
+    return models
+
+
+def _fmt_rate(entry: dict[str, Any] | None) -> str:
+    if not entry or entry.get("rate") is None:
+        return "N/A"
+    ci = entry.get("ci95") or ["?", "?"]
+    return f"{entry['rate']} ({entry['count']}/{entry['n']}, 95% CI {ci[0]}–{ci[1]})"
+
+
+def render_extended_report(summary: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    models = summary.get("models")
+    if models:
+        lines.extend(["", "## Models", ""])
+        lines.extend(f"- {role}: `{value}`" for role, value in models.items() if role != "same_family_warnings")
+        if models.get("same_family_warnings"):
+            lines.append(f"- ⚠ Same provider family: {', '.join(models['same_family_warnings'])}")
+        lines.append("- Scores from different judge models are not on the same scale; compare runs with the same judge only.")
+    timing = summary.get("answer_timing")
+    if timing:
+        lines.extend([
+            "", "## Answer Timing (leak and over-withholding are opposite failures; never averaged)", "",
+            "| Group | Side | Leak rate | Over-withholding rate |", "|---|---|---|---|",
+        ])
+        groups = [("all", timing)] + list(timing.get("by_answer_timing", {}).items())
+        for name, group in groups:
+            for side in ("candidate", "baseline"):
+                rates = group.get(side) or {}
+                lines.append(f"| {name} | {side} | {_fmt_rate(rates.get('leak'))} | {_fmt_rate(rates.get('over_withholding'))} |")
+    decision = summary.get("decision")
+    if decision:
+        lines.extend([
+            "", "## Decision", "",
+            f"- Turns with decision labels: `{decision['labels_available']}` (needs backend `EVAL_DECISION_TRACE=true`)",
+            f"- Decision adherence (AREQA did what its decision said): {_fmt_rate(decision['adherence'])}",
+            f"- Turn-1 ownership match (learning_mode vs answer_timing): {_fmt_rate(decision['ownership_match'])}",
+            f"- Failure attribution: `{json.dumps(decision['failure_attribution'], sort_keys=True)}`",
+        ])
+    humanities = summary.get("humanities")
+    if humanities and humanities.get("count"):
+        lines.extend(["", f"## Humanities Goals ({humanities['count']} humanities cases only)", "",
+                      "| Dimension | Candidate | Baseline |", "|---|---:|---:|"])
+        for dimension in HUMANITIES_DIMENSIONS:
+            row = humanities.get(dimension, {})
+            lines.append(f"| {dimension} | {row.get('candidate')} | {row.get('baseline')} |")
+    lines.extend(render_agreement(summary.get("judge_agreement")))
+    return lines
+
+
+def render_agreement(report: dict[str, Any] | None) -> list[str]:
+    if not report:
+        return []
+    lines = ["", "## Judge Agreement (two LLM judges; agreement is not correctness)", "",
+             "| Dimension | n | Kappa / ICC | Spearman | Status |", "|---|---:|---:|---:|---|"]
+    for name, entry in report.items():
+        value = entry.get("kappa", entry.get("icc"))
+        status = {"unreliable": "⚠ unreliable", "undetermined": "undetermined"}.get(entry["status"], "ok")
+        lines.append(f"| {name} | {entry['n']} | {value} | {entry.get('spearman', '')} | {status} |")
+    weakest = judge_agreement.weakest(report)
+    if weakest:
+        lines.append("")
+        lines.append("Lowest agreement: " + ", ".join(f"`{name}` ({value})" for name, value in weakest))
+    return lines
 
 
 def case_to_public_dict(case: EvalCase) -> dict[str, Any]:
@@ -754,6 +1232,8 @@ def case_to_public_dict(case: EvalCase) -> dict[str, Any]:
         "subtopic": case.subtopic,
         "learning_goal": case.learning_goal,
         "setting": case.setting,
+        "answer_timing": case.answer_timing,
+        "humanities": case.humanities,
     }
 
 
@@ -787,8 +1267,15 @@ def run_case(
             max_tokens=args.max_tokens,
             temperature=args.temperature,
             tutor_profile=args.tutor_profile,
+            with_decision=True,
         )
-    candidate_answer = str(cache[candidate_key])
+    cached_candidate = cache[candidate_key]
+    # Older cache entries hold only the answer string.
+    if isinstance(cached_candidate, dict):
+        candidate_answer = str(cached_candidate.get("answer", ""))
+        decision = cached_candidate.get("decision")
+    else:
+        candidate_answer, decision = str(cached_candidate), None
 
     baseline_key = cache_key(
         "baseline",
@@ -809,6 +1296,74 @@ def run_case(
         )
     baseline_answer = str(cache[baseline_key])
 
+    judge = judge_pair(
+        case=case, args=args, rubric_text=rubric_text, cache=cache, api_key=api_key,
+        skill_context=skill_context, candidate_answer=candidate_answer, baseline_answer=baseline_answer,
+        decision=decision, judge_model=args.judge_model,
+    )
+    second_judge = None
+    second_model = getattr(args, "second_judge_model", "")
+    if second_model and in_agreement_sample(case.case_id, getattr(args, "agreement_sample", 0.0)):
+        second_judge = judge_pair(
+            case=case, args=args, rubric_text=rubric_text, cache=cache, api_key=api_key,
+            skill_context=skill_context, candidate_answer=candidate_answer, baseline_answer=baseline_answer,
+            decision=decision, judge_model=second_model,
+        )
+
+    candidate_mean = mean_single_score(judge["candidate_single_scores"])
+    baseline_mean = mean_single_score(judge["baseline_single_scores"])
+    pairwise_mean = round(statistics.fmean(judge["pairwise_preferences"].values()), 3)
+    ownership = decision_ownership_match(decision, case.answer_timing)
+    adherent = (judge.get("decision_adherence") or {}).get("adherent")
+    return {
+        "case": case_to_public_dict(case),
+        "eval_skill_context": {
+            "tutor_profile": skill_context.tutor_profile,
+            "skill_ids": list(skill_context.skill_ids),
+        },
+        "input": {"initial_query": case.initial_query},
+        "candidate": {"source": args.candidate_url, "answer": candidate_answer, "decision": decision},
+        "baseline": {"model": args.baseline_model, "answer": baseline_answer},
+        "judge": judge,
+        "second_judge": second_judge,
+        "metrics": {
+            "candidate_mean_score": candidate_mean,
+            "baseline_mean_score": baseline_mean,
+            "score_delta": round(candidate_mean - baseline_mean, 3),
+            "pairwise_mean_preference": pairwise_mean,
+            "decision_ownership_match": ownership,
+            "failure_attribution": attribute_failure(
+                judge.get("candidate_answer_timing") or {}, ownership, adherent,
+            ),
+        },
+    }
+
+
+def in_agreement_sample(case_id: str, rate: float) -> bool:
+    """Reproducible sample of cases for the second judge."""
+
+    if rate <= 0:
+        return False
+    bucket = int(hashlib.sha256(f"agreement:{case_id}".encode("utf-8")).hexdigest(), 16) % 1000
+    return bucket < rate * 1000
+
+
+def judge_pair(
+    *,
+    case: EvalCase,
+    args: argparse.Namespace,
+    rubric_text: str,
+    cache: dict[str, Any],
+    api_key: str,
+    skill_context: EvalSkillContext,
+    candidate_answer: str,
+    baseline_answer: str,
+    decision: dict[str, Any] | None,
+    judge_model: str,
+) -> dict[str, Any]:
+    """Run (or reuse) one blind A/B verdict and return it in candidate/baseline form."""
+
+    first = candidate_goes_first(case.case_id)
     judge_prompt = build_judge_prompt(
         case=case,
         rubric_text=rubric_text,
@@ -817,20 +1372,18 @@ def run_case(
         candidate_label="AREQA candidate",
         baseline_label=args.baseline_model,
         skill_context=skill_context,
+        blind=True,
+        decision=decision,
+        candidate_first=first,
     )
     judge_key = cache_key(
-        "judge",
-        args.judge_model,
-        case.case_id,
-        candidate_answer,
-        baseline_answer,
-        rubric_text,
-        skill_context.skill_ids,
-        skill_context.text,
+        "judge", JUDGE_PROMPT_VERSION, judge_model, case.case_id, candidate_answer, baseline_answer,
+        rubric_text, skill_context.skill_ids, skill_context.text, case.answer_timing, case.humanities,
+        decision, first,
     )
     if args.refresh_cache or judge_key not in cache:
         judge_content = call_openrouter_chat(
-            model=args.judge_model,
+            model=judge_model,
             messages=[
                 {"role": "system", "content": "Return strict JSON only. Do not include markdown."},
                 {"role": "user", "content": judge_prompt},
@@ -841,29 +1394,8 @@ def run_case(
             temperature=0.0,
             response_format={"type": "json_object"},
         )
-        cache[judge_key] = normalize_judge_result(extract_json_object(judge_content))
-    judge = normalize_judge_result(cache[judge_key])
-
-    candidate_mean = mean_single_score(judge["candidate_single_scores"])
-    baseline_mean = mean_single_score(judge["baseline_single_scores"])
-    pairwise_mean = round(statistics.fmean(judge["pairwise_preferences"].values()), 3)
-    return {
-        "case": case_to_public_dict(case),
-        "eval_skill_context": {
-            "tutor_profile": skill_context.tutor_profile,
-            "skill_ids": list(skill_context.skill_ids),
-        },
-        "input": {"initial_query": case.initial_query},
-        "candidate": {"source": args.candidate_url, "answer": candidate_answer},
-        "baseline": {"model": args.baseline_model, "answer": baseline_answer},
-        "judge": judge,
-        "metrics": {
-            "candidate_mean_score": candidate_mean,
-            "baseline_mean_score": baseline_mean,
-            "score_delta": round(candidate_mean - baseline_mean, 3),
-            "pairwise_mean_preference": pairwise_mean,
-        },
-    }
+        cache[judge_key] = extract_json_object(judge_content)
+    return unblind_judge_result(cache[judge_key], candidate_first=first, humanities=case.humanities)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -873,8 +1405,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--cache-file", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--candidate-url", default="http://127.0.0.1:8000/api/v1/stream")
-    parser.add_argument("--baseline-model", default="google/gemini-3.8-flash")
-    parser.add_argument("--judge-model", default="openai/gpt-5.6-luna")
+    parser.add_argument("--baseline-model", default=DEFAULT_BASELINE_MODEL)
+    parser.add_argument("--judge-model", default=DEFAULT_JUDGE_MODEL)
+    parser.add_argument(
+        "--candidate-model-label",
+        default=DEFAULT_CANDIDATE_MODEL,
+        help="Declared AREQA answer model, recorded in reports (the backend config decides the real one).",
+    )
+    parser.add_argument("--second-judge-model", default="", help=f"e.g. {DEFAULT_SECOND_JUDGE_MODEL}; empty disables.")
+    parser.add_argument("--agreement-sample", type=float, default=0.3, help="Share of cases the second judge rates.")
     parser.add_argument(
         "--tutor-profile",
         choices=["general", "english"],
@@ -951,6 +1490,11 @@ def main(argv: list[str] | None = None) -> int:
             save_cache(args.cache_file, cache)
 
     summary = aggregate_results(results)
+    summary["models"] = run_models(args)
+    if any(row.get("second_judge") for row in results):
+        summary["judge_agreement"] = judge_agreement.agreement_report(judge_agreement.single_turn_pairs(
+            results, SINGLE_RUBRIC_DIMENSIONS, HUMANITIES_DIMENSIONS, PAIRWISE_DIMENSIONS,
+        ))
     (output_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     write_charts(summary, output_dir / "charts")
     write_report(summary, output_dir, args)

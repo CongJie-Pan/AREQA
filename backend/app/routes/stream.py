@@ -392,7 +392,9 @@ async def _prepare_stream(request, chat_req, uploads, current_user_id, tutor_pro
 
     # Anonymous chat is intentionally ephemeral. It can answer questions, but
     # must not share persistent memory with other visitors.
-    effective_user_id = current_user_id or f"guest:{uuid.uuid4()}"
+    from services.orchestration.eval_trace import guest_user_id
+
+    effective_user_id = current_user_id or guest_user_id(chat_req.conversation_id)
 
     # (Deprecated local dict usage removed to prevent AttributeError)
     api_key = os.environ.get("OPENROUTER_API_KEY")

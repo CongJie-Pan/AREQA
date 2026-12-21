@@ -16,6 +16,7 @@ from services.query_policy.classifier import (
 from services.orchestration.trace import TurnLatencyTrace
 from services.query_policy.models import AttachmentTask, default_response_policy
 from services.query_policy import decision_history
+from services.orchestration import eval_trace
 from services.query_policy.learning_guardrails import apply_self_summary_guardrail
 from services.query_policy.attachment_turn_policy import (
     attachment_policy_timeout_ms,
@@ -369,6 +370,7 @@ class OrchestrationExecutionMixin:
             manifest=attachment_manifest,
         )
         summary_policy = apply_self_summary_guardrail(response_policy, user_msg=last_user_msg)
+        pinned = "self_summary" if summary_policy is not response_policy else "none"
         if summary_policy is not response_policy:
             response_policy = summary_policy
             logger.info("orchestration.self_summary_guardrail_applied conversation_id=%s", conversation_id)
@@ -382,6 +384,15 @@ class OrchestrationExecutionMixin:
                 sort_keys=True,
             ),
         )
+        if eval_trace.eval_trace_enabled():
+            # Read before this turn's write: the history length the decision model saw.
+            history_len = len(await decision_history.load_recent(user_id, conversation_id))
+            yield sse_adapter.encode_legacy(
+                eval_trace.decision_event(eval_trace.decision_payload(
+                    response_policy, source=response_policy_source, history_len=history_len, pinned=pinned,
+                )),
+                run_context.run_id,
+            )
         # Only labels a model chose for this turn feed the next turn's decision.
         decision_history.schedule_record(user_id, conversation_id, response_policy)
 

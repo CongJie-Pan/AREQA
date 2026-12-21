@@ -387,7 +387,7 @@ def test_integration_run_case_collects_candidate_baseline_and_judge_with_cache(
     assert calls == [
         ("candidate", calls[0][1]),
         ("openrouter", "google/gemini-3.8-flash"),
-        ("openrouter", "openai/gpt-5.6-luna"),
+        ("openrouter", "anthropic/claude-sonnet-5.5"),
     ]
 
 
@@ -578,3 +578,111 @@ def test_e2e_integration_main_fails_when_openrouter_key_is_missing(
     )
 
     assert exit_code == 2
+
+
+def _blind_payload(a_leak: bool, b_over: bool) -> dict[str, object]:
+    def side(score: int, leak: bool, over: bool) -> dict[str, object]:
+        return {
+            "single_scores": _score_block(score),
+            "answer_timing": {"leak": leak, "over_withholding": over, "rationale": "r"},
+            "humanities_scores": {"divergent_thinking": 6, "contextual_complexity": 5, "position_defense": 4},
+            "critical_failures": [],
+        }
+    return {
+        "answer_a": side(6, a_leak, False),
+        "answer_b": side(3, False, b_over),
+        "decision_adherence": {"adherent": False, "rationale": "asked a question instead"},
+        "pairwise_preferences": {d: 2 for d in llm_judge_eval.PAIRWISE_DIMENSIONS},
+        "winner": "answer_a",
+        "summary": "Answer A is better",
+    }
+
+
+def test_unblind_maps_positions_and_flips_pairwise_sign() -> None:
+    raw = _blind_payload(a_leak=True, b_over=True)
+    first = llm_judge_eval.unblind_judge_result(raw, candidate_first=True, humanities=True)
+    second = llm_judge_eval.unblind_judge_result(raw, candidate_first=False, humanities=True)
+    assert first["winner"] == "candidate" and second["winner"] == "baseline"
+    assert first["pairwise_preferences"]["better_pedagogy"] == 2
+    assert second["pairwise_preferences"]["better_pedagogy"] == -2
+    assert first["candidate_answer_timing"]["leak"] is True
+    assert second["candidate_answer_timing"]["over_withholding"] is True
+    assert second["baseline_single_scores"]["instruction_following"]["score"] == 6
+    assert first["decision_adherence"]["adherent"] is False
+    # Humanities scores only count for humanities cases.
+    assert llm_judge_eval.unblind_judge_result(raw, candidate_first=True, humanities=False)["candidate_humanities_scores"] is None
+
+
+def test_blind_prompt_states_both_failure_directions_and_hides_identity() -> None:
+    case = llm_judge_eval.EvalCase(**{**_case().__dict__, "answer_timing": "direct"})
+    prompt = llm_judge_eval.build_judge_prompt(
+        case=case, rubric_text="r", candidate_answer="CAND", baseline_answer="BASE",
+        candidate_label="AREQA candidate", baseline_label="baseline",
+        skill_context=llm_judge_eval.resolve_eval_skill_context("general"),
+        blind=True, decision={"learner_diagnosis": "NO_ATTEMPT", "pedagogical_action": "ANSWER",
+                              "intention": "PROVIDE_INFO", "learning_mode": "REFERENCE"},
+        candidate_first=False,
+    )
+    assert "over_withholding" in prompt and "leak" in prompt
+    assert "Answering directly and completely is CORRECT" in prompt
+    assert "More Socratic is not better" in prompt
+    assert "answer_timing: direct" in prompt
+    assert prompt.index("BASE") < prompt.index("CAND")
+    assert "AREQA candidate" not in prompt and "baseline" not in prompt.split("Scenario:")[0].lower().replace("baseline_", "")
+
+
+def test_timing_rates_are_separate_and_failures_attributed() -> None:
+    assert llm_judge_eval.decision_ownership_match({"learning_mode": "PRACTICE"}, "direct") is False
+    assert llm_judge_eval.decision_ownership_match({"learning_mode": "REFERENCE"}, "direct") is True
+    assert llm_judge_eval.decision_ownership_match(None, "direct") is None
+    assert llm_judge_eval.attribute_failure({"over_withholding": True}, False, True) == "decision_error"
+    assert llm_judge_eval.attribute_failure({"leak": True}, True, False) == "generation_error"
+    assert llm_judge_eval.attribute_failure({"leak": False, "over_withholding": False}, False, False) == "none"
+    rates = llm_judge_eval.rate([True, False, None, False])
+    assert rates["rate"] == 0.333 and rates["n"] == 3 and rates["unjudged"] == 1 and rates["ci95"]
+
+
+def test_decision_event_parsing_keeps_only_labels() -> None:
+    body = (
+        'event: areqa_decision\ndata: {"learner_diagnosis":"ONE_SIDED","pedagogical_action":"FEEDBACK",'
+        '"intention":"ELICIT_REASONING","learning_mode":"PRACTICE","source":"classifier","decided_by_model":true,'
+        '"history_len":2,"pinned":"none","extra":"SECRET"}\n\n'
+        'data: {"choices":[{"delta":{"content":"answer"}}]}\n\ndata: [DONE]\n\n'
+    )
+    decision = llm_judge_eval.parse_decision_event(body)
+    assert decision["learner_diagnosis"] == "ONE_SIDED" and decision["history_len"] == 2
+    assert "extra" not in decision
+    assert llm_judge_eval.parse_sse_text(body) == "answer"
+    assert llm_judge_eval.parse_decision_event('data: {"choices":[]}\n\n') is None
+
+
+def test_new_case_fields_load_with_defaults(tmp_path: Path) -> None:
+    rows = [
+        {**{k: v for k, v in _case().__dict__.items() if k not in {"answer_timing", "humanities", "multi_turn"}}},
+        {**{k: v for k, v in _case().__dict__.items() if k not in {"answer_timing", "humanities", "multi_turn"}},
+         "case_id": "x2", "answer_timing": "LEARNER", "humanities": True, "multi_turn": {"summary_flow": True}},
+    ]
+    path = tmp_path / "cases.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    first, second = llm_judge_eval.load_cases(path)
+    assert (first.answer_timing, first.humanities, first.multi_turn) == ("unspecified", False, None)
+    assert (second.answer_timing, second.humanities, second.multi_turn) == ("learner", True, {"summary_flow": True})
+
+
+def test_bundled_datasets_declare_answer_timing() -> None:
+    for name in ("english_tutor_cases_eval.json", "pedagogy_general_skill_cases.jsonl", "humanities_cases.jsonl"):
+        cases = llm_judge_eval.load_cases(ROOT / "eval" / "datasets" / name)
+        assert cases and all(case.answer_timing in {"direct", "learner", "mixed"} for case in cases), name
+    humanities = llm_judge_eval.load_cases(ROOT / "eval" / "datasets" / "humanities_cases.jsonl")
+    assert len(humanities) == 12
+    assert any(case.multi_turn and case.multi_turn.get("summary_flow") for case in humanities)
+    assert {case.answer_timing for case in humanities} == {"direct", "learner", "mixed"}
+
+
+def test_run_models_flags_same_family_roles() -> None:
+    args = llm_judge_eval.parse_args([])
+    models = llm_judge_eval.run_models(args)
+    assert models["judge"] == "anthropic/claude-sonnet-5.5"
+    assert models["same_family_warnings"] == []
+    args.judge_model = "google/gemini-3.8-flash"
+    assert "candidate/judge" in llm_judge_eval.run_models(args)["same_family_warnings"]

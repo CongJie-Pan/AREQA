@@ -205,6 +205,10 @@ class Settings(BaseSettings):
     # classifier and answer prompt. On by default; ENABLE_BRIDGE_DECISION=false
     # restores the pre-Bridge classifier prompt and answer instructions.
     enable_bridge_decision: bool = True
+    # Offline eval only: emit an enum-only `areqa_decision` SSE event and key
+    # anonymous turns by conversation so decision history accumulates. Ignored
+    # on Render (RENDER is set there), so it can never take effect in production.
+    eval_decision_trace: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
