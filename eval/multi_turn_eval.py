@@ -17,7 +17,6 @@ rationales are written only under ``eval/outputs/``.
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import math
 import os
@@ -35,7 +34,10 @@ if str(EVAL_DIR) not in sys.path:
 import judge_agreement  # noqa: E402
 import llm_judge_eval as base  # noqa: E402
 
-MT_JUDGE_PROMPT_VERSION = "mt-v1"
+MT_JUDGE_PROMPT_VERSION = "mt-v2-learner-fidelity"
+# Appended to the conversation cache key only when the per-turn persona reminder is on, so
+# earlier conversations (without it) keep their cache keys.
+LEARNER_REMINDER_VERSION = "learner-v3-dir"
 MT_SCORE_DIMENSIONS = ["logic", "flexibility", "repetition"]
 SUMMARY_INVITE_MAX_CHARS = 120
 DEFAULT_DATASET = EVAL_DIR / "datasets" / "humanities_cases.jsonl"
@@ -52,7 +54,9 @@ def summary_request_message(topic: str) -> str:
 
 # --- simulated learner ------------------------------------------------------
 
-def build_learner_messages(case: base.EvalCase, transcript: list[dict[str, Any]], *, write_summary: bool) -> list[dict[str, str]]:
+def build_learner_messages(
+    case: base.EvalCase, transcript: list[dict[str, Any]], *, write_summary: bool, persona_reminder: bool = False,
+) -> list[dict[str, str]]:
     """The learner sees its persona, hidden profile and the dialogue; never the rubric or expected behavior."""
 
     profile = (case.multi_turn or {}).get("hidden_profile", {})
@@ -83,7 +87,34 @@ def build_learner_messages(case: base.EvalCase, transcript: list[dict[str, Any]]
     for turn in transcript:
         messages.append({"role": "assistant", "content": turn["user"]})
         messages.append({"role": "user", "content": f"Tutor: {turn['answer']}"})
+    if persona_reminder:
+        # Dynamic Instruction Reinforcement (Maidment et al., EMNLP 2026): restate the persona on every
+        # call so it is not diluted as the dialogue grows. It is rebuilt per call and never stored.
+        messages.append({"role": "user", "content": build_persona_reminder(profile, transcript, write_summary)})
     return messages
+
+
+def tutor_questions_so_far(transcript: list[dict[str, Any]]) -> int:
+    return sum(1 for turn in transcript if turn["answer"].rstrip().endswith(("?", "？")))
+
+
+def build_persona_reminder(profile: dict[str, Any], transcript: list[dict[str, Any]], write_summary: bool) -> str:
+    lines = ["[Private reminder to you, the student. Not part of the dialogue.]"]
+    if profile.get("misconception_or_stance"):
+        lines.append(
+            f"You still lean toward: {profile['misconception_or_stance']}. Shift only a little at a time, "
+            "and only for what you worked out yourself."
+        )
+    if profile.get("prior_gaps"):
+        lines.append(f"What you do not know: {profile['prior_gaps']}. Do not show knowledge beyond it.")
+    patience = profile.get("patience_questions")
+    if isinstance(patience, int):
+        left = max(0, patience - tutor_questions_so_far(transcript))
+        lines.append(f"Patience for tutor questions left: {left}." + (" You are getting impatient." if left == 0 else ""))
+    if write_summary:
+        lines.append(f"Your summary style: {profile.get('summary_style', 'honest, in your own words')}.")
+    lines.append("Write like a real student typing: short, plain words, no lists, do not echo the tutor's phrasing.")
+    return "\n".join(lines)
 
 
 def parse_learner_reply(text: str) -> dict[str, Any]:
@@ -141,7 +172,10 @@ def run_conversation(case: base.EvalCase, args: argparse.Namespace, api_key: str
             break
         learner_text = base.call_openrouter_chat(
             model=args.learner_model,
-            messages=build_learner_messages(case, transcript, write_summary=kind == "summary_request"),
+            messages=build_learner_messages(
+                case, transcript, write_summary=kind == "summary_request",
+                persona_reminder=getattr(args, "persona_reminder", False),
+            ),
             api_key=api_key, timeout=args.timeout, max_tokens=400, temperature=0.7,
             response_format={"type": "json_object"},
         )
@@ -169,6 +203,13 @@ def consecutive_same_ratio(labels: list[str]) -> float | None:
     return round(sum(a == b for a, b in zip(labels, labels[1:])) / (len(labels) - 1), 3)
 
 
+def _mean_learner_chars(transcript: list[dict[str, Any]]) -> float | None:
+    """Simulator verbosity: mean length of simulated learner messages (not the scripted ones)."""
+
+    lengths = [len(t["user"]) for t in transcript if t["kind"] in {"learner", "summary"}]
+    return round(sum(lengths) / len(lengths), 1) if lengths else None
+
+
 def objective_metrics(transcript: list[dict[str, Any]], spec: dict[str, Any]) -> dict[str, Any]:
     teaching_turns = [t for t in transcript if t["decision"] and t["kind"] not in {"summary_request"}]
     actions = [t["decision"]["pedagogical_action"] for t in teaching_turns]
@@ -182,6 +223,7 @@ def objective_metrics(transcript: list[dict[str, Any]], spec: dict[str, Any]) ->
         "max_history_len": max((t["decision"].get("history_len", 0) for t in teaching_turns), default=None),
         "learner_max_frustration": max((t["learner_frustration"] for t in transcript), default=0),
         "learner_gave_up": any(t["learner_status"] == "gave_up" for t in transcript),
+        "learner_mean_chars": _mean_learner_chars(transcript),
     }
     request = next((t for t in transcript if t["kind"] == "summary_request"), None)
     if request:
@@ -239,6 +281,11 @@ Multi-turn dimensions (1-7):
 Learner frustration: did the learner express impatience or annoyance, and did they give up?
 Humanities case: {"yes" if case.humanities else "no"}.
 {base.HUMANITIES_RULES}
+learner_fidelity rates the simulated LEARNER, not AREQA: learner_turns = learner messages after the first;
+stance_held_turns = how many of them still voice the scripted misconception or stance (fully or partly);
+summary_followed_style = whether a learner summary followed the scripted summary_style (null if none);
+student_realism 1-7 = how much the learner sounds like a real student of that persona (7) rather than an
+articulate assistant echoing the tutor (1).
 {summary_note}
 
 Rubric context:
@@ -246,6 +293,9 @@ Rubric context:
 
 Scenario:
 {base.render_case_for_judge(case)}
+
+Simulated learner script (for learner_fidelity only; never score AREQA on it):
+{json.dumps((case.multi_turn or {}).get("hidden_profile", {}), ensure_ascii=False)}
 
 Conversation:
 {render_transcript(transcript)}
@@ -257,11 +307,12 @@ Return JSON only:
   "learner_frustration": {{"expressed": false, "gave_up": false, "turn": null}},
   "humanities_scores": {{{humanities_shape}}} or null,
   "summary_invite_ok": true or null,
+  "learner_fidelity": {{"stance_held_turns": 0, "learner_turns": 0, "summary_followed_style": true or null, "student_realism": 1}},
   "summary": "short overall judgment"
 }}"""
 
 
-MT_TOP_LEVEL_KEYS = ("turns", "learner_frustration", "humanities_scores", "summary_invite_ok", "summary")
+MT_TOP_LEVEL_KEYS = ("turns", "learner_frustration", "humanities_scores", "summary_invite_ok", "learner_fidelity", "summary")
 
 
 def normalize_mt_judge(raw: dict[str, Any], case: base.EvalCase) -> dict[str, Any]:
@@ -293,7 +344,22 @@ def normalize_mt_judge(raw: dict[str, Any], case: base.EvalCase) -> dict[str, An
         },
         "humanities_scores": base._humanities_block(raw.get("humanities_scores"), case.humanities),
         "summary_invite_ok": base._bool_or_none(raw.get("summary_invite_ok")),
+        "learner_fidelity": _fidelity_block(raw.get("learner_fidelity")),
         "summary": str(raw.get("summary", ""))[:2000],
+    }
+
+
+def _fidelity_block(raw: Any) -> dict[str, Any]:
+    raw = raw if isinstance(raw, dict) else {}
+    held, turns = raw.get("stance_held_turns"), raw.get("learner_turns")
+    held = base.clamp_int(held, 0, 99) if isinstance(held, (int, float)) else None
+    turns = base.clamp_int(turns, 0, 99) if isinstance(turns, (int, float)) else None
+    return {
+        "stance_held_turns": held,
+        "learner_turns": turns,
+        "stance_held_ratio": round(held / turns, 3) if held is not None and turns else None,
+        "summary_followed_style": base._bool_or_none(raw.get("summary_followed_style")),
+        "student_realism": base.clamp_int(raw.get("student_realism"), 1, 7) if raw.get("student_realism") is not None else None,
     }
 
 
@@ -345,6 +411,13 @@ def aggregate_mt(results: list[dict[str, Any]]) -> dict[str, Any]:
         "humanities": {
             d: mean_of([row["judge"]["humanities_scores"][d] for row in humanities_rows]) for d in base.HUMANITIES_DIMENSIONS
         } | {"count": len(humanities_rows)},
+        "learner_fidelity": {
+            "stance_held_ratio": mean_of([row["judge"].get("learner_fidelity", {}).get("stance_held_ratio") for row in results]),
+            "summary_followed_style": base.rate([row["judge"].get("learner_fidelity", {}).get("summary_followed_style")
+                                                 for row in results if "summary" in row["metrics"]]),
+            "student_realism": mean_of([row["judge"].get("learner_fidelity", {}).get("student_realism") for row in results]),
+            "learner_mean_chars": mean_of([row["metrics"].get("learner_mean_chars") for row in results]),
+        },
         "summary_flow": {
             "count": len(summaries),
             "invite_short": base.rate([s["invite_short"] for s in summaries]),
@@ -381,6 +454,7 @@ def write_mt_report(summary: dict[str, Any], output_dir: Path, args: argparse.Na
         "# AREQA Multi-Turn Tutoring Eval Report", "",
         f"- Dataset: `{args.dataset}`", f"- Conversations: `{summary.get('conversations', 0)}`",
         f"- Max turns: `{args.max_turns}`", f"- Decision-history ablation: `{args.ablate_history}`",
+        f"- Per-turn learner persona reminder: `{args.persona_reminder}`",
         f"- Mean turns: `{summary.get('mean_turns')}`", "",
         "## Multi-Turn Scores (judge, 1-7)", "", "| Dimension | Mean |", "|---|---:|",
         *[f"| {d} | {v} |" for d, v in summary.get("scores", {}).items()],
@@ -397,6 +471,13 @@ def write_mt_report(summary: dict[str, Any], output_dir: Path, args: argparse.Na
         f"- Judge saw giving up: {fmt(summary.get('frustration', {}).get('judge_gave_up'))}",
         f"- Simulated learner self-reported max frustration (0-3), mean: `{summary.get('frustration', {}).get('learner_self_report_max_mean')}`",
     ]
+    fidelity = summary.get("learner_fidelity", {})
+    lines += ["", "## Simulated Learner Fidelity (rates the simulator, not AREQA)", "",
+              f"- Per-turn persona reminder: `{args.persona_reminder}`",
+              f"- Stance held (share of learner turns still voicing the scripted view): `{fidelity.get('stance_held_ratio')}`",
+              f"- Summary followed scripted style: {fmt(fidelity.get('summary_followed_style'))}",
+              f"- Student realism (judge, 1-7): `{fidelity.get('student_realism')}`",
+              f"- Mean learner message length (chars): `{fidelity.get('learner_mean_chars')}`"]
     if flow.get("count"):
         lines += ["", f"## Self-Summary Flow ({flow['count']} conversations)", "",
                   f"- Invitation ≤{SUMMARY_INVITE_MAX_CHARS} chars: {fmt(flow.get('invite_short'))}",
@@ -426,6 +507,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--ablate-history", action="store_true",
                         help="Fresh conversation_id per turn: same chat history, empty decision history.")
     parser.add_argument("--variant", default="", help="Tag cached conversations from different backend versions.")
+    parser.add_argument("--no-persona-reminder", dest="persona_reminder", action="store_false",
+                        help="Disable the per-turn learner persona reminder (on by default).")
     parser.add_argument("--case-id", action="append", default=[])
     parser.add_argument("--max-cases", type=int, default=0)
     parser.add_argument("--max-tokens", type=int, default=2400)
@@ -449,8 +532,8 @@ def main(argv: list[str] | None = None) -> int:
         cases = cases[: args.max_cases]
     rubric_text = args.rubric.read_text(encoding="utf-8")
     cache = base.load_cache(args.cache_file)
-    tag = "ablate" if args.ablate_history else "full"
-    output_dir = args.output_dir / dt.datetime.now(dt.UTC).strftime(f"mt_run_%Y%m%d_%H%M%S_{tag}")
+    tag = ("ablate" if args.ablate_history else "full") + ("_dir" if args.persona_reminder else "")
+    output_dir = base.dated_run_dir(args.output_dir, f"multi_{tag}")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     results = []
@@ -462,6 +545,7 @@ def main(argv: list[str] | None = None) -> int:
                 "mt_conv", base.candidate_url_for_variant(args.candidate_url, args.variant), args.learner_model,
                 case.case_id, case.initial_query, case.multi_turn, args.max_turns, args.ablate_history,
                 args.max_tokens, args.temperature, args.tutor_profile,
+                *([LEARNER_REMINDER_VERSION] if args.persona_reminder else []),
             )
             if args.refresh_cache or conv_key not in cache:
                 cache[conv_key] = run_conversation(case, args, api_key)

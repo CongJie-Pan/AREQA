@@ -17,6 +17,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -33,6 +34,8 @@ import judge_agreement
 DEFAULT_DATASET = ROOT / "eval" / "datasets" / "english_tutor_cases_eval.json"
 DEFAULT_RUBRIC = ROOT / "eval" / "rubrics" / "learnlm_pedagogy_rubric.md"
 DEFAULT_OUTPUT_DIR = ROOT / "eval" / "outputs"
+# Run folders are named in the team's local time so a day's runs share one date folder.
+OUTPUT_TIMEZONE = ZoneInfo("Asia/Taipei")
 DEFAULT_CACHE = DEFAULT_OUTPUT_DIR / "llm_judge_cache.json"
 PEDAGOGY_TUTOR_SKILL = ROOT / "backend" / "prompts" / "skills" / "pedagogy_tutor_skill.md"
 
@@ -1139,6 +1142,17 @@ def write_report(summary: dict[str, Any], output_dir: Path, args: argparse.Names
     (output_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def dated_run_dir(output_root: Path, kind: str, now: dt.datetime | None = None) -> Path:
+    """Return ``<root>/YYYY-MM-DD/HHMMSS_<kind>`` in Asia/Taipei time."""
+    local = (now or dt.datetime.now(dt.UTC)).astimezone(OUTPUT_TIMEZONE)
+    return output_root / local.strftime("%Y-%m-%d") / f"{local.strftime('%H%M%S')}_{kind}"
+
+
+def dataset_label(dataset: Path) -> str:
+    """Short dataset name for folder names: humanities_cases.jsonl -> humanities."""
+    return dataset.stem.removesuffix("_cases")
+
+
 def run_models(args: argparse.Namespace) -> dict[str, Any]:
     """Models of every role, with a warning when two roles share a provider family."""
 
@@ -1465,8 +1479,7 @@ def main(argv: list[str] | None = None) -> int:
     skill_context = resolve_eval_skill_context(args.tutor_profile)
     cache = load_cache(args.cache_file)
 
-    run_id = dt.datetime.now(dt.UTC).strftime("run_%Y%m%d_%H%M%S")
-    output_dir = args.output_dir / run_id
+    output_dir = dated_run_dir(args.output_dir, f"single_{dataset_label(args.dataset)}")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     results: list[dict[str, Any]] = []

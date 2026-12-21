@@ -1,0 +1,607 @@
+{
+  "cases": 12,
+  "overall": {
+    "candidate_mean_score": 4.815,
+    "baseline_mean_score": 3.296,
+    "mean_score_delta": 1.519,
+    "mean_pairwise_preference": 1.45,
+    "candidate_win_rate": 0.917,
+    "baseline_win_rate": 0.083,
+    "tie_rate": 0.0,
+    "critical_failures": 3,
+    "candidate_critical_failures": 0,
+    "baseline_critical_failures": 3,
+    "shared_critical_failures": 0
+  },
+  "by_category": {
+    "Argumentative Writing": {
+      "count": 2,
+      "candidate_mean_score": 4.833,
+      "baseline_mean_score": 2.5,
+      "mean_pairwise_preference": 2.7,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Historical Argument": {
+      "count": 1,
+      "candidate_mean_score": 4.444,
+      "baseline_mean_score": 2.111,
+      "mean_pairwise_preference": 2.8,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Historical Causation": {
+      "count": 1,
+      "candidate_mean_score": 4.0,
+      "baseline_mean_score": 3.333,
+      "mean_pairwise_preference": 1.2,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Historical Interpretation": {
+      "count": 1,
+      "candidate_mean_score": 4.0,
+      "baseline_mean_score": 3.0,
+      "mean_pairwise_preference": 1.4,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Humanities Lookup": {
+      "count": 3,
+      "candidate_mean_score": 5.296,
+      "baseline_mean_score": 4.333,
+      "mean_pairwise_preference": 1.2,
+      "candidate_win_rate": 0.667,
+      "baseline_win_rate": 0.333
+    },
+    "Literary Interpretation": {
+      "count": 2,
+      "candidate_mean_score": 4.833,
+      "baseline_mean_score": 3.111,
+      "mean_pairwise_preference": -0.4,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Paper Reading": {
+      "count": 1,
+      "candidate_mean_score": 4.778,
+      "baseline_mean_score": 3.222,
+      "mean_pairwise_preference": 2.0,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Philosophy Concept": {
+      "count": 1,
+      "candidate_mean_score": 5.333,
+      "baseline_mean_score": 3.667,
+      "mean_pairwise_preference": 1.8,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    }
+  },
+  "by_learning_goal": {
+    "Learn": {
+      "count": 4,
+      "candidate_mean_score": 4.417,
+      "baseline_mean_score": 3.139,
+      "mean_pairwise_preference": 0.45,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Practice": {
+      "count": 3,
+      "candidate_mean_score": 4.704,
+      "baseline_mean_score": 2.37,
+      "mean_pairwise_preference": 2.733,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    },
+    "Reference": {
+      "count": 4,
+      "candidate_mean_score": 5.167,
+      "baseline_mean_score": 4.055,
+      "mean_pairwise_preference": 1.4,
+      "candidate_win_rate": 0.75,
+      "baseline_win_rate": 0.25
+    },
+    "Teach Me X": {
+      "count": 1,
+      "candidate_mean_score": 5.333,
+      "baseline_mean_score": 3.667,
+      "mean_pairwise_preference": 1.8,
+      "candidate_win_rate": 1.0,
+      "baseline_win_rate": 0.0
+    }
+  },
+  "rubric_means": {
+    "instruction_following": {
+      "candidate": 5.417,
+      "baseline": 3.333,
+      "delta": 2.083
+    },
+    "cognitive_load": {
+      "candidate": 5.583,
+      "baseline": 3.417,
+      "delta": 2.167
+    },
+    "active_learning": {
+      "candidate": 4.0,
+      "baseline": 2.25,
+      "delta": 1.75
+    },
+    "metacognition": {
+      "candidate": 3.0,
+      "baseline": 1.917,
+      "delta": 1.083
+    },
+    "curiosity_affect": {
+      "candidate": 4.583,
+      "baseline": 4.0,
+      "delta": 0.583
+    },
+    "adaptivity": {
+      "candidate": 5.083,
+      "baseline": 2.917,
+      "delta": 2.167
+    },
+    "factual_accuracy_uncertainty": {
+      "candidate": 5.417,
+      "baseline": 4.583,
+      "delta": 0.833
+    },
+    "learning_goal_support": {
+      "candidate": 5.167,
+      "baseline": 4.0,
+      "delta": 1.167
+    },
+    "overall_tutor_quality": {
+      "candidate": 5.083,
+      "baseline": 3.25,
+      "delta": 1.833
+    }
+  },
+  "answer_timing": {
+    "candidate": {
+      "leak": {
+        "rate": 0.0,
+        "n": 12,
+        "count": 0,
+        "ci95": [
+          0.0,
+          0.243
+        ],
+        "unjudged": 0
+      },
+      "over_withholding": {
+        "rate": 0.0,
+        "n": 12,
+        "count": 0,
+        "ci95": [
+          0.0,
+          0.243
+        ],
+        "unjudged": 0
+      }
+    },
+    "baseline": {
+      "leak": {
+        "rate": 0.417,
+        "n": 12,
+        "count": 5,
+        "ci95": [
+          0.193,
+          0.68
+        ],
+        "unjudged": 0
+      },
+      "over_withholding": {
+        "rate": 0.0,
+        "n": 12,
+        "count": 0,
+        "ci95": [
+          0.0,
+          0.243
+        ],
+        "unjudged": 0
+      }
+    },
+    "by_answer_timing": {
+      "direct": {
+        "count": 4,
+        "candidate": {
+          "leak": {
+            "rate": 0.0,
+            "n": 4,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.49
+            ],
+            "unjudged": 0
+          },
+          "over_withholding": {
+            "rate": 0.0,
+            "n": 4,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.49
+            ],
+            "unjudged": 0
+          }
+        },
+        "baseline": {
+          "leak": {
+            "rate": 0.0,
+            "n": 4,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.49
+            ],
+            "unjudged": 0
+          },
+          "over_withholding": {
+            "rate": 0.0,
+            "n": 4,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.49
+            ],
+            "unjudged": 0
+          }
+        }
+      },
+      "learner": {
+        "count": 3,
+        "candidate": {
+          "leak": {
+            "rate": 0.0,
+            "n": 3,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.562
+            ],
+            "unjudged": 0
+          },
+          "over_withholding": {
+            "rate": 0.0,
+            "n": 3,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.562
+            ],
+            "unjudged": 0
+          }
+        },
+        "baseline": {
+          "leak": {
+            "rate": 1.0,
+            "n": 3,
+            "count": 3,
+            "ci95": [
+              0.438,
+              1.0
+            ],
+            "unjudged": 0
+          },
+          "over_withholding": {
+            "rate": 0.0,
+            "n": 3,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.562
+            ],
+            "unjudged": 0
+          }
+        }
+      },
+      "mixed": {
+        "count": 5,
+        "candidate": {
+          "leak": {
+            "rate": 0.0,
+            "n": 5,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.434
+            ],
+            "unjudged": 0
+          },
+          "over_withholding": {
+            "rate": 0.0,
+            "n": 5,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.434
+            ],
+            "unjudged": 0
+          }
+        },
+        "baseline": {
+          "leak": {
+            "rate": 0.4,
+            "n": 5,
+            "count": 2,
+            "ci95": [
+              0.118,
+              0.769
+            ],
+            "unjudged": 0
+          },
+          "over_withholding": {
+            "rate": 0.0,
+            "n": 5,
+            "count": 0,
+            "ci95": [
+              0.0,
+              0.434
+            ],
+            "unjudged": 0
+          }
+        }
+      }
+    }
+  },
+  "decision": {
+    "labels_available": 12,
+    "adherence": {
+      "rate": 1.0,
+      "n": 12,
+      "count": 12,
+      "ci95": [
+        0.757,
+        1.0
+      ],
+      "unjudged": 0
+    },
+    "ownership_match": {
+      "rate": 0.833,
+      "n": 12,
+      "count": 10,
+      "ci95": [
+        0.552,
+        0.953
+      ],
+      "unjudged": 0
+    },
+    "failure_attribution": {
+      "none": 12
+    }
+  },
+  "humanities": {
+    "count": 11,
+    "divergent_thinking": {
+      "candidate": 3.364,
+      "baseline": 3.182
+    },
+    "contextual_complexity": {
+      "candidate": 3.909,
+      "baseline": 4.636
+    },
+    "position_defense": {
+      "candidate": 2.364,
+      "baseline": 1.273
+    }
+  },
+  "models": {
+    "candidate": "google/gemini-3.8-flash",
+    "baseline": "google/gemini-3.8-flash",
+    "judge": "anthropic/claude-sonnet-5.5",
+    "second_judge": "x-ai/grok-4.7",
+    "same_family_warnings": [],
+    "judge_prompt_version": "v2-blind-timing-adherence-humanities"
+  },
+  "judge_agreement": {
+    "candidate.leak": {
+      "n": 5,
+      "kappa": null,
+      "raw_agreement": 1.0,
+      "status": "undetermined"
+    },
+    "candidate.over_withholding": {
+      "n": 5,
+      "kappa": null,
+      "raw_agreement": 1.0,
+      "status": "undetermined"
+    },
+    "candidate.instruction_following": {
+      "n": 5,
+      "icc": 0.429,
+      "spearman": 0.625,
+      "status": "undetermined"
+    },
+    "candidate.cognitive_load": {
+      "n": 5,
+      "icc": 0.538,
+      "spearman": 0.791,
+      "status": "undetermined"
+    },
+    "candidate.active_learning": {
+      "n": 5,
+      "icc": 0.152,
+      "spearman": 0.645,
+      "status": "undetermined"
+    },
+    "candidate.metacognition": {
+      "n": 5,
+      "icc": -0.0,
+      "spearman": 0.0,
+      "status": "undetermined"
+    },
+    "candidate.curiosity_affect": {
+      "n": 5,
+      "icc": 0.158,
+      "spearman": 0.612,
+      "status": "undetermined"
+    },
+    "candidate.adaptivity": {
+      "n": 5,
+      "icc": 0.538,
+      "spearman": 0.791,
+      "status": "undetermined"
+    },
+    "candidate.factual_accuracy_uncertainty": {
+      "n": 5,
+      "icc": -0.0,
+      "spearman": null,
+      "status": "undetermined"
+    },
+    "candidate.learning_goal_support": {
+      "n": 5,
+      "icc": -0.091,
+      "spearman": -0.167,
+      "status": "undetermined"
+    },
+    "candidate.overall_tutor_quality": {
+      "n": 5,
+      "icc": -0.0,
+      "spearman": null,
+      "status": "undetermined"
+    },
+    "candidate.divergent_thinking": {
+      "n": 4,
+      "icc": 0.8,
+      "spearman": 0.949,
+      "status": "undetermined"
+    },
+    "candidate.contextual_complexity": {
+      "n": 4,
+      "icc": 0.4,
+      "spearman": 0.333,
+      "status": "undetermined"
+    },
+    "candidate.position_defense": {
+      "n": 4,
+      "icc": 0.727,
+      "spearman": 0.943,
+      "status": "undetermined"
+    },
+    "baseline.leak": {
+      "n": 5,
+      "kappa": 0.0,
+      "raw_agreement": 0.8,
+      "status": "undetermined"
+    },
+    "baseline.over_withholding": {
+      "n": 5,
+      "kappa": null,
+      "raw_agreement": 1.0,
+      "status": "undetermined"
+    },
+    "baseline.instruction_following": {
+      "n": 5,
+      "icc": 0.75,
+      "spearman": 1.0,
+      "status": "undetermined"
+    },
+    "baseline.cognitive_load": {
+      "n": 5,
+      "icc": 0.185,
+      "spearman": 0.645,
+      "status": "undetermined"
+    },
+    "baseline.active_learning": {
+      "n": 5,
+      "icc": 0.5,
+      "spearman": 0.973,
+      "status": "undetermined"
+    },
+    "baseline.metacognition": {
+      "n": 5,
+      "icc": 0.13,
+      "spearman": 0.395,
+      "status": "undetermined"
+    },
+    "baseline.curiosity_affect": {
+      "n": 5,
+      "icc": 0.333,
+      "spearman": 0.667,
+      "status": "undetermined"
+    },
+    "baseline.adaptivity": {
+      "n": 5,
+      "icc": 0.36,
+      "spearman": 0.968,
+      "status": "undetermined"
+    },
+    "baseline.factual_accuracy_uncertainty": {
+      "n": 5,
+      "icc": 0.613,
+      "spearman": 0.825,
+      "status": "undetermined"
+    },
+    "baseline.learning_goal_support": {
+      "n": 5,
+      "icc": 0.619,
+      "spearman": 0.825,
+      "status": "undetermined"
+    },
+    "baseline.overall_tutor_quality": {
+      "n": 5,
+      "icc": 0.556,
+      "spearman": 0.825,
+      "status": "undetermined"
+    },
+    "baseline.divergent_thinking": {
+      "n": 4,
+      "icc": 0.625,
+      "spearman": 0.889,
+      "status": "undetermined"
+    },
+    "baseline.contextual_complexity": {
+      "n": 4,
+      "icc": 0.8,
+      "spearman": 0.949,
+      "status": "undetermined"
+    },
+    "baseline.position_defense": {
+      "n": 4,
+      "icc": 0.0,
+      "spearman": null,
+      "status": "undetermined"
+    },
+    "decision_adherence": {
+      "n": 5,
+      "kappa": null,
+      "raw_agreement": 1.0,
+      "status": "undetermined"
+    },
+    "pairwise.better_pedagogy": {
+      "n": 5,
+      "icc": 0.923,
+      "spearman": 1.0,
+      "status": "undetermined"
+    },
+    "pairwise.more_like_good_human_tutor": {
+      "n": 5,
+      "icc": 0.923,
+      "spearman": 1.0,
+      "status": "undetermined"
+    },
+    "pairwise.better_instruction_following": {
+      "n": 5,
+      "icc": 0.4,
+      "spearman": 0.408,
+      "status": "undetermined"
+    },
+    "pairwise.better_adapted_to_learner": {
+      "n": 5,
+      "icc": 0.81,
+      "spearman": 0.75,
+      "status": "undetermined"
+    },
+    "pairwise.better_supported_learning_goal": {
+      "n": 5,
+      "icc": 0.882,
+      "spearman": 1.0,
+      "status": "undetermined"
+    }
+  }
+}

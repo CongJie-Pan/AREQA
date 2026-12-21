@@ -53,7 +53,7 @@ The default answer budget is `--max-tokens 2400`. A smaller budget caused
 truncated tutor answers in early validation runs, while larger budgets increase
 cost without consistently reducing judge-reported failures.
 
-The script writes a timestamped run folder under `eval/outputs/` with:
+The script writes a run folder `eval/outputs/YYYY-MM-DD/HHMMSS_single_<dataset>/` (Asia/Taipei time) with:
 
 - `raw_results.jsonl`: one full result per case.
 - `summary.json`: aggregate metrics.
@@ -110,6 +110,11 @@ PYTHONPATH=backend python eval/llm_judge_eval.py \
   --variant trace-v1
 ```
 
+`eval/datasets/answer_only_cases.jsonl` (7 cases) covers learners who say they
+only want the answer: five should get it directly (`direct`), two are homework
+where handing it over would be doing the work (`learner`). Run it with
+`--agreement-sample 1.0`.
+
 Changes in the single-turn eval:
 
 - **Blind judging.** The two answers appear as Answer A and Answer B, ordered by a
@@ -146,6 +151,14 @@ PYTHONPATH=backend python eval/multi_turn_eval.py \
 - AREQA gets the full message history under one `conversation_id`.
   `--ablate-history` gives every turn a fresh id: the chat history stays the
   same and only AREQA's decision history is empty.
+- Per-turn persona reminder (Dynamic Instruction Reinforcement, Maidment et
+  al., EMNLP 2026), on by default: before each learner call an ephemeral
+  reminder (stance, open gaps, patience left, summary style, "type like a real
+  student") is appended and never stored in history. `--no-persona-reminder`
+  turns it off; the two learners use separate conversation cache keys.
+- Learner fidelity: the judge also sees the learner script and reports the share
+  of turns where the stance held, whether the summary followed its style, and a
+  1-7 realism score; mean learner message length is computed directly.
 - Summary flow (`summary_flow: true`): the runner sends the exact next-step
   self-summary message from `services.next_step.rules`. It then checks that the
   reply is a short invitation (≤120 chars, `pinned=self_summary`, plus a judge
@@ -155,7 +168,7 @@ PYTHONPATH=backend python eval/multi_turn_eval.py \
   frustration, and the humanities goals.
 - Objective repetition: Shannon entropy of `pedagogical_action` and the ratio of
   consecutive identical `learner_diagnosis` labels.
-- Output: `eval/outputs/mt_run_*/transcripts.jsonl` (full text, per-turn labels and
+- Output: `eval/outputs/YYYY-MM-DD/HHMMSS_multi_<full|ablate>[_dir]/transcripts.jsonl` (full text, per-turn labels and
   judge rationales), `summary.json` and `report.md`. Conversations are cached.
 
 ### Judge agreement

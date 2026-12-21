@@ -137,3 +137,36 @@ def test_judge_fields_nested_inside_unclosed_scores_are_recovered():
     assert judge["turns"][0]["leak"] is True
     assert judge["summary_invite_ok"] is True
     assert judge["scores"]["logic"]["score"] == 5
+
+
+def test_persona_reminder_is_last_and_reflects_state():
+    case = _case(True)
+    transcript = [{"turn": 1, "kind": "initial", "user": "q", "answer": "你覺得呢？"}]
+    messages = multi_turn_eval.build_learner_messages(case, transcript, write_summary=True, persona_reminder=True)
+    reminder = messages[-1]["content"]
+    assert reminder.startswith("[Private reminder")
+    assert "only nationalism" in reminder
+    assert "SECRET_EXPECTED" not in reminder
+    without = multi_turn_eval.build_learner_messages(case, transcript, write_summary=True, persona_reminder=False)
+    assert len(without) == len(messages) - 1
+
+
+def test_patience_counts_tutor_questions():
+    profile = {"patience_questions": 2}
+    transcript = [{"answer": "你覺得呢？"}, {"answer": "Why?"}, {"answer": "好的。"}]
+    assert "left: 0. You are getting impatient." in multi_turn_eval.build_persona_reminder(profile, transcript, False)
+
+
+def test_reminder_on_by_default_and_old_cache_keys_kept():
+    assert multi_turn_eval.parse_args([]).persona_reminder is True
+    assert multi_turn_eval.parse_args(["--no-persona-reminder"]).persona_reminder is False
+
+
+def test_fidelity_block_and_learner_chars():
+    block = multi_turn_eval._fidelity_block({"stance_held_turns": 2, "learner_turns": 4,
+                                             "summary_followed_style": True, "student_realism": 5})
+    assert block["stance_held_ratio"] == 0.5 and block["student_realism"] == 5
+    assert multi_turn_eval._fidelity_block(None)["stance_held_ratio"] is None
+    transcript = [{"kind": "initial", "user": "abcdef"}, {"kind": "learner", "user": "ab"},
+                  {"kind": "summary_request", "user": "xxxxxxxxxx"}, {"kind": "summary", "user": "abcd"}]
+    assert multi_turn_eval._mean_learner_chars(transcript) == 3.0

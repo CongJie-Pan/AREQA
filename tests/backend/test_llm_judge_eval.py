@@ -480,7 +480,7 @@ def test_e2e_integration_main_writes_results_report_and_charts(
         ]
     )
 
-    run_dirs = sorted(path for path in output_dir.iterdir() if path.is_dir())
+    run_dirs = sorted(path for path in output_dir.glob("*/*") if path.is_dir())
     assert exit_code == 0
     assert len(run_dirs) == 1
     assert (run_dirs[0] / "raw_results.jsonl").exists()
@@ -556,7 +556,7 @@ def test_e2e_integration_main_filters_requested_case_ids(
         ]
     )
 
-    run_dir = next(path for path in output_dir.iterdir() if path.is_dir())
+    run_dir = next(path for path in output_dir.glob("*/*") if path.is_dir())
     raw_rows = [json.loads(line) for line in (run_dir / "raw_results.jsonl").read_text(encoding="utf-8").splitlines()]
     assert exit_code == 0
     assert [row["case"]["case_id"] for row in raw_rows] == ["keep_me"]
@@ -670,7 +670,8 @@ def test_new_case_fields_load_with_defaults(tmp_path: Path) -> None:
 
 
 def test_bundled_datasets_declare_answer_timing() -> None:
-    for name in ("english_tutor_cases_eval.json", "pedagogy_general_skill_cases.jsonl", "humanities_cases.jsonl"):
+    for name in ("english_tutor_cases_eval.json", "pedagogy_general_skill_cases.jsonl", "humanities_cases.jsonl",
+                 "answer_only_cases.jsonl"):
         cases = llm_judge_eval.load_cases(ROOT / "eval" / "datasets" / name)
         assert cases and all(case.answer_timing in {"direct", "learner", "mixed"} for case in cases), name
     humanities = llm_judge_eval.load_cases(ROOT / "eval" / "datasets" / "humanities_cases.jsonl")
@@ -686,3 +687,16 @@ def test_run_models_flags_same_family_roles() -> None:
     assert models["same_family_warnings"] == []
     args.judge_model = "google/gemini-3.8-flash"
     assert "candidate/judge" in llm_judge_eval.run_models(args)["same_family_warnings"]
+
+
+def test_dated_run_dir_groups_runs_by_taipei_date() -> None:
+    import datetime as dt
+
+    root = Path("/tmp/out")
+    # 17:30 UTC is already the next day in Taipei (UTC+8).
+    now = dt.datetime(2026, 12, 21, 17, 30, 5, tzinfo=dt.UTC)
+    assert llm_judge_eval.dated_run_dir(root, "single_humanities", now) == (
+        root / "2026-12-22" / "013005_single_humanities"
+    )
+    assert llm_judge_eval.dataset_label(Path("eval/datasets/answer_only_cases.jsonl")) == "answer_only"
+    assert llm_judge_eval.dataset_label(Path("x/custom.jsonl")) == "custom"
