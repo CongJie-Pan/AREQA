@@ -42,6 +42,12 @@ from services.query_policy.models import (
     VisualSupport,
 )
 from services.query_policy.decisions_api import decide
+from services.query_policy.decision_history import (
+    HISTORY_CONTEXT_NOTE,
+    HISTORY_MOVE_NOTE,
+    DecisionRecord,
+    render_history,
+)
 
 TEACHING_MOVES = {
     "REFERENCE_ANSWER": "Definition, fact, summary or self-study lookup; answer directly. Also greetings, thanks and small talk.",
@@ -121,6 +127,16 @@ _STEP_A_QUESTIONS = DIAGNOSIS_QUESTION | {name: q for name, q in QUESTIONS.items
 _STEP_BC_QUESTIONS = {"teaching_move": QUESTIONS["teaching_move"]} | INTENTION_QUESTION
 
 
+def _with_history_notes(questions: dict[str, Any]) -> dict[str, Any]:
+    """Add the decision-history notes; used only when a history exists, so prompts stay unchanged otherwise."""
+
+    notes = {"learner_diagnosis": HISTORY_CONTEXT_NOTE, "teaching_move": HISTORY_MOVE_NOTE}
+    return {
+        name: (q | {"instructions": f"{q['instructions']} {notes[name]}"} if name in notes else q)
+        for name, q in questions.items()
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class TeachingDecision:
     """Raw decision labels; every value is one of the offered choices."""
@@ -173,6 +189,7 @@ def previous_turn(messages: list[dict[str, Any]]) -> str:
 
 async def classify_teaching_decision(
     client: Any, message: str, context: str, *, bridge: bool | None = None, bridge_timeout_s: float | None = None,
+    history: list[DecisionRecord] | None = None,
 ) -> TeachingDecision:
     """Ask the decision model for the teaching decision.
 
@@ -182,6 +199,7 @@ async def classify_teaching_decision(
         context: The turn before it (see ``previous_turn``).
         bridge: Override for ``ENABLE_BRIDGE_DECISION``; ``None`` reads settings.
         bridge_timeout_s: Time both Bridge steps together may take; ``None`` is unbounded.
+        history: Recent decision labels of this conversation, oldest first.
 
     Raises:
         ValueError: When an answer is not one of the offered choices (single call).
@@ -189,8 +207,14 @@ async def classify_teaching_decision(
     """
 
     state: dict[str, Any] = {"latest_user_message": message[:4000], "previous_topic": bounded_context(context)}
+    step_a_questions, step_bc_questions, single_questions = _STEP_A_QUESTIONS, _STEP_BC_QUESTIONS, QUESTIONS
+    if history:
+        state["recent_decisions"] = render_history(history)
+        step_a_questions = _with_history_notes(_STEP_A_QUESTIONS)
+        step_bc_questions = _with_history_notes(_STEP_BC_QUESTIONS)
+        single_questions = _with_history_notes(QUESTIONS)
     if not (settings.enable_bridge_decision if bridge is None else bridge):
-        return TeachingDecision(**await decide(client, state, QUESTIONS))
+        return TeachingDecision(**await decide(client, state, single_questions))
     deadline = None if bridge_timeout_s is None else perf_counter() + bridge_timeout_s
 
     async def step(name: str, step_state: dict[str, Any], questions: dict[str, Any]) -> dict[str, str]:
@@ -201,13 +225,13 @@ async def classify_teaching_decision(
         except Exception as exc:
             raise BridgeStepFailed(name, exc) from exc
 
-    step_a = await step("step_a", state, _STEP_A_QUESTIONS)
+    step_a = await step("step_a", state, step_a_questions)
     diagnosis = step_a["learner_diagnosis"]
     # Bridge: B and C are chosen knowing A, so A goes into the second call's state.
     step_bc = await step(
         "step_bc",
         state | {"learner_diagnosis": f"{diagnosis}: {LEARNER_DIAGNOSIS_DEFINITIONS[diagnosis]}"},
-        _STEP_BC_QUESTIONS,
+        step_bc_questions,
     )
     return TeachingDecision(**step_a, **step_bc)
 
@@ -279,4 +303,5 @@ def policy_from_decision(decision: TeachingDecision) -> ResponsePolicy:
         legacy_policy=legacy,
         learner_diagnosis=diagnosis,
         intention=intention,
+        decided_by_model=True,
     )

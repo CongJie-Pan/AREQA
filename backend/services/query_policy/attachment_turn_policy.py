@@ -121,6 +121,7 @@ async def classify_attachment_turn_policy(
     pdf_attachment_count: int,
     manifest: Any = None,
     conversation_id: str = "",
+    user_id: str = "",
 ) -> ResponsePolicy:
     """Run the paper-intent decision and EDF in parallel and merge their decisions.
 
@@ -150,6 +151,8 @@ async def classify_attachment_turn_policy(
                     messages,
                     has_pdf_attachment=True,
                     pdf_attachment_count=pdf_attachment_count,
+                    user_id=user_id,
+                    conversation_id=conversation_id,
                 ),
                 settings.policy_classifier_timeout_ms,
             ),

@@ -25,6 +25,7 @@ _BRIDGE_DIAGNOSIS_TEXT = {
     "LOGIC_GAP": "推理中有跳步或不成立的環節",
     "WEAK_EVIDENCE": "提出了主張或詮釋，但證據或文本依據不足",
     "OVERSIMPLIFIED_CAUSE": "把多因的現象簡化成單一原因",
+    "ONE_SIDED": "只從單一立場或觀點論述，尚未考慮反方論點或其他詮釋",
     "CORRECT": "作答或理解是正確的",
     "NOT_SURE": "有嘗試作答，但目前無法判斷理解狀態",
 }
@@ -249,6 +250,24 @@ def _visual_slot_instruction(response_policy: ResponsePolicy, last_user_msg: str
         '<AREQA_IMAGE_SLOT id="img_1" alt="short accessible image description" caption="這張圖要幫助使用者理解的重點" query="short concrete image search query"/>'
         "。query 必須具體且可搜尋；不得輸出圖片 URL；不得為了裝飾而插圖；標記前後仍要用自然文字銜接。"
         "如果系統找不到可驗證圖片，該標記會被靜默省略；不要輸出圖片失敗、找不到圖片或佔位文字。"
+    )
+
+
+def _self_summary_instruction(last_user_msg: str) -> str:
+    """Return the fixed invitation block when the learner chose to summarize first, else "".
+
+    It stands in for the per-turn strategy block on that turn: every teaching
+    move would hand the learner content they asked to produce themselves.
+    """
+
+    from services.next_step.rules import is_awaiting_summary
+
+    if not is_awaiting_summary(last_user_msg or ""):
+        return ""
+    return (
+        "\n\n【學生自我總結】使用者要先用自己的話總結。本回合只回一到兩句簡短邀請"
+        "（例如「好，請說說看，我會等你說完再一起檢查。」），"
+        "不得列出任何重點、定義、摘要或範例，也不要另外出題或提問。"
     )
 
 

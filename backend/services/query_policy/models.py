@@ -148,6 +148,7 @@ class LearnerDiagnosis(str, Enum):
     LOGIC_GAP = "LOGIC_GAP"
     WEAK_EVIDENCE = "WEAK_EVIDENCE"
     OVERSIMPLIFIED_CAUSE = "OVERSIMPLIFIED_CAUSE"
+    ONE_SIDED = "ONE_SIDED"
     CORRECT = "CORRECT"
     NOT_SURE = "NOT_SURE"
 
@@ -176,8 +177,13 @@ LEARNER_DIAGNOSIS_DEFINITIONS = {
     "PARTIAL": "the learner has the right idea but has not got all the way there.",
     "IMPRECISE": "the answer is essentially right but not precise or complete enough in wording, notation, or form.",
     "LOGIC_GAP": "a reasoning step is missing, skipped, or does not follow, even if the conclusion may be right.",
-    "WEAK_EVIDENCE": "a claim or interpretation is asserted without enough evidence, data, or textual support.",
-    "OVERSIMPLIFIED_CAUSE": "the learner reduces a phenomenon with several causes to a single cause.",
+    "WEAK_EVIDENCE": "a claim or interpretation is asserted without enough evidence, data, or textual support. This is about evidence.",
+    "OVERSIMPLIFIED_CAUSE": "the learner reduces a phenomenon with several causes to a single cause. This is about causes.",
+    "ONE_SIDED": (
+        "the learner argues from only one position or perspective, without weighing opposing arguments or "
+        "other plausible interpretations. This is about viewpoint; OVERSIMPLIFIED_CAUSE is about causes and "
+        "WEAK_EVIDENCE is about support."
+    ),
     "CORRECT": "the attempt or stated understanding is correct.",
     "NOT_SURE": "the learner made an attempt, but its state cannot be determined from the message. Use sparingly.",
 }
@@ -253,6 +259,7 @@ class ResponsePolicy:
             ``None`` resolves to a learning-mode default on construction.
         decision_reason: The classifier's short reason for the A→B→C choice.
             Prompt-only: never logged, persisted, or included in ``repr``.
+        decided_by_model: Whether a decision model, not a fallback, chose it.
 
     Compatibility:
         This object is an internal backend contract. It does not change the
@@ -277,6 +284,9 @@ class ResponsePolicy:
     learner_diagnosis: LearnerDiagnosis = LearnerDiagnosis.NO_ATTEMPT
     intention: TeachingIntention | None = None
     decision_reason: str = field(default="", repr=False)
+    # True only when a decision model produced this policy; fallbacks stay False
+    # so their default labels never enter the decision history.
+    decided_by_model: bool = field(default=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.intention is None:

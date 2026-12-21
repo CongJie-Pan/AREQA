@@ -8,6 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from backend.main import app, get_current_user
 from services.next_step import service as next_step
+from services.query_policy import decision_history
 
 ACTION = {"category": "TRY_YOURSELF", "text": "t", "message": "m", "state": "TINKERING"}
 
@@ -72,8 +73,12 @@ async def test_feedback_logs_labels_only(client, caplog):
 @pytest.mark.asyncio
 async def test_delete_clears_conversation_state(client):
     clear = AsyncMock()
-    with patch.object(next_step, "clear_conversation", clear):
+    clear_history = AsyncMock()
+    with patch.object(next_step, "clear_conversation", clear), \
+            patch.object(decision_history, "clear_conversation", clear_history):
         async with client as c:
             response = await c.delete("/api/v1/next-step", params={"conversation_id": "c1"})
     assert response.status_code == 200
     clear.assert_awaited_once_with("u1", "c1")
+    # Deleting a conversation also drops its decision history.
+    clear_history.assert_awaited_once_with("u1", "c1")

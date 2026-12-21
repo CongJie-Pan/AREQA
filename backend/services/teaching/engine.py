@@ -140,7 +140,10 @@ def render_system_prompt(request: TeachingRequest, materials: TeachingMaterials 
         "只能就當前需求提供協助，不得將其改寫成你對使用者能力、情緒、人格或學習進度的判定。"
     )
     policy = request.response_policy or default_response_policy()
-    if capabilities.response_policy_overlay:
+    self_summary = context_instructions._self_summary_instruction(request.last_user_msg)
+    if self_summary:
+        system_prompt += self_summary
+    elif capabilities.response_policy_overlay:
         # Topic Finder pins its own short coaching shape; a per-turn DEEP_DIVE
         # overlay here is what turned coach replies into long reports.
         system_prompt += context_instructions._response_policy_instruction(

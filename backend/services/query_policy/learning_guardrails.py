@@ -270,3 +270,38 @@ def _apply_learning_and_evidence_guardrails(
             json.dumps(guarded.safe_log_metadata(), ensure_ascii=False, sort_keys=True),
         )
     return guarded
+
+
+def apply_self_summary_guardrail(policy: ResponsePolicy, *, user_msg: str) -> ResponsePolicy:
+    """Pin the reply to a short invitation when the learner chose the self-summary action.
+
+    The summary request is fixed next-step copy, so it is matched exactly
+    instead of trusting the classifier, which may otherwise summarize for the
+    learner. The pinned policy is not a model decision and is never recorded in
+    the decision history. The answer prompt replaces the per-turn strategy with
+    a fixed invitation block on the same match.
+    """
+
+    from services.next_step.rules import is_awaiting_summary
+
+    if not is_awaiting_summary(user_msg or ""):
+        return policy
+    return replace(
+        policy,
+        task_intent=TaskIntent.GENERAL_QA,
+        answer_depth=AnswerDepth.DIRECT,
+        tone=ResponseTone.PLAIN,
+        structure=ResponseStructure.SHORT,
+        followup_mode=FollowupMode.NONE,
+        visual_support=VisualSupport.NONE,
+        visual_reason=VisualReason.NOT_NEEDED,
+        learning_technique=LearningTechnique.NONE,
+        learning_mode=LearningMode.PRACTICE,
+        pedagogical_action=PedagogicalAction.FEEDBACK,
+        evidence_mode=EvidenceMode.NONE,
+        legacy_policy="NORMAL",
+        learner_diagnosis=LearnerDiagnosis.NO_ATTEMPT,
+        intention=TeachingIntention.SUPPORT_THINKING,
+        decision_reason="",
+        decided_by_model=False,
+    )

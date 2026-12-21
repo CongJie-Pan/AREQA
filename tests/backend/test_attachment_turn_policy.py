@@ -47,6 +47,7 @@ async def run(client, dialogue_classifier):
         messages=[{"role": "user", "content": "帶我看這篇論文"}],
         pdf_attachment_count=1,
         conversation_id="conv-1",
+        user_id="user-1",
     )
 
 
@@ -61,7 +62,13 @@ async def test_merges_teaching_from_edf_and_attachment_task_from_intent_decision
     assert policy.learning_mode is LearningMode.PRACTICE
     assert policy.pedagogical_action is PedagogicalAction.HINT
     edf.assert_awaited_once()
-    assert edf.await_args.kwargs == {"has_pdf_attachment": True, "pdf_attachment_count": 1}
+    # The ids key the decision history, so PDF turns read and feed it too.
+    assert edf.await_args.kwargs == {
+        "has_pdf_attachment": True,
+        "pdf_attachment_count": 1,
+        "user_id": "user-1",
+        "conversation_id": "conv-1",
+    }
     timing = next(r.getMessage() for r in caplog.records if "attachment_policy_timing" in r.getMessage())
     assert "intent_status=ok" in timing and "edf_status=ok" in timing
     assert "intent_ms=" in timing and "edf_ms=" in timing and "parallel_wall_ms=" in timing

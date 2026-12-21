@@ -8,6 +8,13 @@ import re
 from dataclasses import replace
 from typing import Any, Dict, List
 
+from services.query_policy.decision_history import (
+    HISTORY_CONTEXT_NOTE,
+    HISTORY_MOVE_NOTE,
+    DecisionRecord,
+    render_history,
+    same_diagnosis_label,
+)
 from services.query_policy.learning_guardrails import (
     _apply_learning_and_evidence_guardrails,
 )
@@ -56,7 +63,7 @@ _BRIDGE_POLICY_MAX_TOKENS = 700
 
 _BRIDGE_SCHEMA_HEAD = (
     '  "learner_diagnosis": "NO_ATTEMPT" | "GUESS" | "MISREAD_TASK" | "CONCEPT_CONFUSION" | "PARTIAL" | '
-    '"IMPRECISE" | "LOGIC_GAP" | "WEAK_EVIDENCE" | "OVERSIMPLIFIED_CAUSE" | "CORRECT" | "NOT_SURE",\n'
+    '"IMPRECISE" | "LOGIC_GAP" | "WEAK_EVIDENCE" | "OVERSIMPLIFIED_CAUSE" | "ONE_SIDED" | "CORRECT" | "NOT_SURE",\n'
 )
 _BRIDGE_SCHEMA_TAIL = (
     ',\n  "intention": "PROVIDE_INFO" | "DIAGNOSE" | "ELICIT_REASONING" | "HINT_AT_GAP" | '
@@ -195,6 +202,7 @@ async def classify_response_policy_impl(
     *,
     has_pdf_attachment: bool = False,
     pdf_attachment_count: int = 0,
+    decision_history: list[DecisionRecord] | None = None,
 ) -> ResponsePolicy:
     """Select a structured EDF response policy for the current user turn.
 
@@ -209,6 +217,8 @@ async def classify_response_policy_impl(
         has_pdf_attachment: Whether request attachment metadata confirms a PDF
             exists in the current turn.
         pdf_attachment_count: Bounded PDF attachment count for policy context.
+        decision_history: This conversation's recent decision labels, oldest
+            first. Used only with Bridge on; empty leaves the prompt unchanged.
 
     Returns:
         A sanitized ``ResponsePolicy``. Unexpected provider failures, malformed
@@ -242,6 +252,12 @@ async def classify_response_policy_impl(
     bridge_schema_tail = _BRIDGE_SCHEMA_TAIL if bridge else ""
     bridge_rules = _BRIDGE_RULES if bridge else ""
     bridge_label = "on" if bridge else "off"
+    history = list(decision_history or []) if bridge else []
+    history_block = (
+        f"\n\nRecent decisions:\n{render_history(history)}\n{HISTORY_CONTEXT_NOTE}\n{HISTORY_MOVE_NOTE}"
+        if history
+        else ""
+    )
 
     prompt = f"""You are AREQA's EDF Decision module. Select the response policy for the next Feedback message.
 
@@ -309,7 +325,7 @@ Attachment context:
 {json.dumps(attachment_context, ensure_ascii=False, sort_keys=True)}
 
 Recent history:
-{history_text}
+{history_text}{history_block}
 
 Current user message:
 {user_msg}"""
@@ -327,7 +343,7 @@ Current user message:
         content = response.choices[0].message.content.strip()
         if content in ALLOWED_LEGACY_POLICIES:
             policy = _apply_attachment_guardrails(
-                response_policy_from_legacy(content),
+                replace(response_policy_from_legacy(content), decided_by_model=True),
                 has_pdf_attachment=has_pdf_attachment,
             )
             policy = _apply_pdf_auto_explain_guardrail(
@@ -344,16 +360,19 @@ Current user message:
                 has_pdf_attachment=has_pdf_attachment,
             )
             logger.info(
-                "orchestration.response_policy_selected bridge=%s finish_reason=%s metadata=%s",
+                "orchestration.response_policy_selected bridge=%s finish_reason=%s history_len=%s "
+                "same_diagnosis_as_previous=%s metadata=%s",
                 bridge_label,
                 _finish_reason(response),
+                len(history),
+                same_diagnosis_label(history, policy),
                 json.dumps(policy.safe_log_metadata(), ensure_ascii=False, sort_keys=True),
             )
             return policy
         content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content).strip()
         match = re.search(r"\{.*\}", content, re.DOTALL)
         parsed = json.loads(match.group(0) if match else content)
-        parsed_policy = response_policy_from_dict(parsed)
+        parsed_policy = replace(response_policy_from_dict(parsed), decided_by_model=True)
         if not bridge:
             parsed_policy = _without_bridge_fields(parsed_policy)
         policy = _apply_attachment_guardrails(
@@ -374,9 +393,12 @@ Current user message:
             has_pdf_attachment=has_pdf_attachment,
         )
         logger.info(
-            "orchestration.response_policy_selected bridge=%s finish_reason=%s metadata=%s",
+            "orchestration.response_policy_selected bridge=%s finish_reason=%s history_len=%s "
+            "same_diagnosis_as_previous=%s metadata=%s",
             bridge_label,
             _finish_reason(response),
+            len(history),
+            same_diagnosis_label(history, policy),
             json.dumps(policy.safe_log_metadata(), ensure_ascii=False, sort_keys=True),
         )
         return policy

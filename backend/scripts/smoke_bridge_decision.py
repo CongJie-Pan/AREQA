@@ -7,6 +7,9 @@ in backend/.env or the repo-root .env (read with python-dotenv, never sourced):
 Only the fixed synthetic messages below are sent. Only case IDs, labels,
 finish_reason, timing and parse status are printed; the decision_reason and
 model output are never printed. Exits 1 if any classification failed.
+
+The self-summary case sends the next-step summary action three times and
+reports whether every decision lets the learner speak first (``waits``).
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from openai import AsyncOpenAI
 
 from config import settings
 from services.query_policy.classifier import classify_response_policy_impl
+from services.next_step.rules import SUMMARY_VARIANT, NextStepCategory, build_action
 from services.query_policy.policy_backend import classify_decision_policy
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
@@ -56,7 +60,26 @@ CASES = (
         "29，因為它只能被 1 和自己整除",
         [{"role": "assistant", "content": "下列何者是質數？A.21 B.27 C.29 D.33"}],
     ),
+    (
+        "one-sided-history",
+        {"ONE_SIDED", "OVERSIMPLIFIED_CAUSE", "WEAK_EVIDENCE"},
+        "清朝會輸完全是因為日本人民族意識強，中國人沒有，這就是民族主義的力量",
+        [{"role": "assistant", "content": "你怎麼看甲午戰爭的結果？先說說你的看法。"}],
+    ),
+    (
+        "one-sided-literature",
+        {"ONE_SIDED", "WEAK_EVIDENCE"},
+        "〈背影〉就是在講父愛，沒有別的讀法，其他解釋都是想太多",
+        [{"role": "assistant", "content": "讀完朱自清的〈背影〉，你覺得這篇文章想表達什麼？"}],
+    ),
 )
+
+# The next-step self-summary action: AREQA must invite the learner to speak, not summarize for them.
+SUMMARY_MESSAGE = build_action(NextStepCategory.MOVE_FORWARD, "甲午戰爭", variant=SUMMARY_VARIANT)["message"]
+SUMMARY_HISTORY = [{"role": "assistant", "content": "甲午戰爭的結果受到軍事制度、財政、外交與指揮等多重因素影響。"}]
+SUMMARY_RUNS = 3
+# Moves that hand the learner content instead of waiting for their summary.
+NOT_WAITING_MOVES = {"REFERENCE_ANSWER", "LEARN_EXPLAIN_PREREQ", "LEARN_MODEL_ANALOGY", "PRACTICE_HINT"}
 
 
 class _ClassifierLogTap(logging.Handler):
@@ -121,7 +144,15 @@ async def main(backend: str) -> int:
                 f"C={policy.intention.value} has_reason={bool(policy.decision_reason)} "
                 f"expected_A={'yes' if matched else 'no'}"
             )
-    print(f"parse_failures={failures} diagnosis_mismatches={mismatches} cases={len(CASES)}")
+        not_waiting = 0
+        for run in range(SUMMARY_RUNS):
+            policy = await _classify(client, backend, SUMMARY_MESSAGE, SUMMARY_HISTORY)
+            move = f"{policy.learning_mode.value}_{policy.pedagogical_action.value}"
+            waits = move not in NOT_WAITING_MOVES and policy.answer_depth.value in {"DIRECT", "SCAFFOLDED"}
+            not_waiting += not waits
+            print(f"self-summary#{run + 1}  B={move} depth={policy.answer_depth.value} waits={'yes' if waits else 'no'}")
+    print(f"parse_failures={failures} diagnosis_mismatches={mismatches} cases={len(CASES)} "
+          f"self_summary_not_waiting={not_waiting}/{SUMMARY_RUNS}")
     return 1 if failures else 0
 
 

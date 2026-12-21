@@ -15,6 +15,8 @@ from services.query_policy.classifier import (
 )
 from services.orchestration.trace import TurnLatencyTrace
 from services.query_policy.models import AttachmentTask, default_response_policy
+from services.query_policy import decision_history
+from services.query_policy.learning_guardrails import apply_self_summary_guardrail
 from services.query_policy.attachment_turn_policy import (
     attachment_policy_timeout_ms,
     classify_attachment_turn_policy,
@@ -269,6 +271,7 @@ class OrchestrationExecutionMixin:
                         pdf_attachment_count=pdf_attachment_count,
                         manifest=attachment_manifest,
                         conversation_id=conversation_id,
+                        user_id=user_id,
                     )
                 )
             else:
@@ -280,6 +283,8 @@ class OrchestrationExecutionMixin:
                         messages,
                         has_pdf_attachment=has_pdf_attachment,
                         pdf_attachment_count=pdf_attachment_count,
+                        user_id=user_id,
+                        conversation_id=conversation_id,
                     )
                 )
         elif last_user_msg and self.client and turn_plan_enabled:
@@ -363,6 +368,10 @@ class OrchestrationExecutionMixin:
             user_msg=last_user_msg,
             manifest=attachment_manifest,
         )
+        summary_policy = apply_self_summary_guardrail(response_policy, user_msg=last_user_msg)
+        if summary_policy is not response_policy:
+            response_policy = summary_policy
+            logger.info("orchestration.self_summary_guardrail_applied conversation_id=%s", conversation_id)
         logger.info(
             "orchestration.response_policy_applied conversation_id=%s source=%s metadata=%s",
             conversation_id,
@@ -373,6 +382,8 @@ class OrchestrationExecutionMixin:
                 sort_keys=True,
             ),
         )
+        # Only labels a model chose for this turn feed the next turn's decision.
+        decision_history.schedule_record(user_id, conversation_id, response_policy)
 
         yield sse_adapter.encode_legacy(
             f"event: status\ndata: {json.dumps({'status': 'routing', 'message': '➡️ 正在思考撰寫回答內容'}, ensure_ascii=False)}\n\n",

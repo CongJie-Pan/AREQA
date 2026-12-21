@@ -13,6 +13,7 @@ from services.query_policy.classifier import (
     parse_and_decompose_query_impl,
 )
 from services.query_policy.policy_backend import classify_with_backend
+from services.query_policy import decision_history
 
 logger = logging.getLogger(__name__)
 InterfaceLanguage = str
@@ -105,20 +106,28 @@ async def classify_dialogue_policy(
     *,
     has_pdf_attachment: bool = False,
     pdf_attachment_count: int = 0,
+    user_id: str = "",
+    conversation_id: str = "",
 ):
-    """Return the structured EDF response policy from the configured backend."""
+    """Return the structured EDF response policy from the configured backend.
+
+    ``user_id`` and ``conversation_id`` key the decision history; without them
+    the turn is classified as a new conversation.
+    """
 
     return await classify_with_backend(
-        lambda: classify_response_policy_impl(
+        lambda history: classify_response_policy_impl(
             client,
             model,
             user_msg,
             chat_history,
             has_pdf_attachment=has_pdf_attachment,
             pdf_attachment_count=pdf_attachment_count,
+            decision_history=history,
         ),
         client,
         user_msg,
         chat_history,
         has_pdf_attachment=has_pdf_attachment,
+        load_history=lambda: decision_history.load_recent(user_id, conversation_id),
     )

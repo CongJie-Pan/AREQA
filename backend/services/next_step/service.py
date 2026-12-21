@@ -14,7 +14,15 @@ import logging
 import time
 from typing import Any
 
-from services.next_step.rules import NextStepCategory, build_action, category_for_state, is_awaiting_answer
+from services.next_step.rules import (
+    SUMMARY_VARIANT,
+    NextStepCategory,
+    build_action,
+    category_for_state,
+    is_awaiting_answer,
+    is_awaiting_summary,
+    variant_count,
+)
 from services.next_step.topic import find_topic
 
 logger = logging.getLogger(__name__)
@@ -90,6 +98,7 @@ async def on_learner_state(
         data = await _load(redis, key)
         turn = int(data.get("turn_seq", 0)) + 1
         topics = [str(item) for item in data.get("topics") or []][-MAX_RECENT_TOPICS:]
+        summary_offered = bool(data.get("summary_offered"))
         seen_topics = set(topics)
         category = category_for_state(learner_state)
         latest_user_text = next(
@@ -97,12 +106,28 @@ async def on_learner_state(
             "",
         )
         awaiting_answer = is_awaiting_answer(latest_user_text)
-        await _save(redis, key, {"turn_seq": turn, "topics": topics}, STATE_TTL_SECONDS)
+
+        def conversation_state() -> dict[str, Any]:
+            return {"turn_seq": turn, "topics": topics, "summary_offered": summary_offered}
+
+        await _save(redis, key, conversation_state(), STATE_TTL_SECONDS)
         # Whatever an earlier turn staged is out of date now.
         await redis.delete(pending_key(user_id, conversation_id))
 
+        if is_awaiting_summary(latest_user_text):
+            # The learner is about to write their summary; any action would interrupt it.
+            logger.info(
+                "next_step.skipped conversation_id=%s state=%s reason=awaiting_summary",
+                conversation_id,
+                learner_state,
+            )
+            return
         if category is None:
             return
+        # The first mastery of a conversation offers the self-summary before checks.
+        summary_first = (
+            category is NextStepCategory.MOVE_FORWARD and not summary_offered and not awaiting_answer
+        )
 
         rotation = await _load(redis, rotation_key(user_id))
         # Conversations from before the rotation existed have already shown variant 0.
@@ -110,8 +135,13 @@ async def on_learner_state(
         if awaiting_answer:
             topic, fallback_reason = "", ""
         else:
-            rotation[category.value] = variant + 1
-            await _save(redis, rotation_key(user_id), rotation, STATE_TTL_SECONDS)
+            if summary_first:
+                # Leave the learner's rotation where it is for the next mastery turn.
+                variant = SUMMARY_VARIANT
+                summary_offered = True
+            else:
+                rotation[category.value] = variant + 1
+                await _save(redis, rotation_key(user_id), rotation, STATE_TTL_SECONDS)
             # A stuck learner needs the same concept again, not a different one.
             stuck = category is NextStepCategory.SWITCH_APPROACH
             topic, fallback_reason = await find_topic(
@@ -119,8 +149,13 @@ async def on_learner_state(
             )
             if topic:
                 topics = [*(item for item in topics if item != topic), topic][-MAX_RECENT_TOPICS:]
-                await _save(redis, key, {"turn_seq": turn, "topics": topics}, STATE_TTL_SECONDS)
-        variant_label = "hint" if awaiting_answer else variant % 3
+            await _save(redis, key, conversation_state(), STATE_TTL_SECONDS)
+        if awaiting_answer:
+            variant_label = "hint"
+        elif summary_first:
+            variant_label = "summary_first"
+        else:
+            variant_label = variant % variant_count(category)
         phrased = "hint" if awaiting_answer else "llm" if topic else "fallback"
         if phrased in _phrase_counts:
             _phrase_counts[phrased] += 1

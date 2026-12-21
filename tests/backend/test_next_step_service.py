@@ -242,3 +242,55 @@ async def test_clear_all_memory_removes_next_step_keys():
         await store.clear_all_memory("u1")
     assert "areqa:next_step:u1:c1" not in fake.data
     assert "areqa:next_step:u2:c1" in fake.data
+
+
+@pytest.mark.asyncio
+async def test_first_mastery_of_a_conversation_offers_the_self_summary_first(redis, caplog):
+    with caplog.at_level(logging.INFO, logger=next_step.__name__):
+        await _turn("MASTERY")
+        first = await _read()
+        await _turn("MASTERY")
+        second = await _read()
+        await _turn("MASTERY", conversation="c2")
+        other_conversation = await _read("c2")
+    assert first["category"] == "MOVE_FORWARD"
+    assert first["text"].startswith("用自己的話總結")
+    assert not second["text"].startswith("用自己的話總結")
+    assert other_conversation["text"].startswith("用自己的話總結")
+    # The summary did not use up a slot of the learner's rotation: only the second turn advanced it.
+    assert second["text"].startswith("找出關於")
+    assert json.loads(redis.data[next_step.rotation_key("u1")])["MOVE_FORWARD"] == 2
+    proposed = [r.getMessage() for r in caplog.records if r.getMessage().startswith("next_step.proposed")]
+    assert "variant=summary_first" in proposed[0]
+
+
+@pytest.mark.asyncio
+async def test_after_choosing_the_summary_no_action_interrupts_it(redis, caplog):
+    await _turn("MASTERY")
+    chosen = (await _read())["message"]
+    with caplog.at_level(logging.INFO, logger=next_step.__name__):
+        for state in ("MASTERY", "TINKERING"):
+            await next_step.on_learner_state(
+                "u1", "c1", state, recent_messages=[{"role": "user", "content": chosen}]
+            )
+            assert await _read() is None
+    skipped = [r.getMessage() for r in caplog.records if r.getMessage().startswith("next_step.skipped")]
+    assert skipped == [
+        "next_step.skipped conversation_id=c1 state=MASTERY reason=awaiting_summary",
+        "next_step.skipped conversation_id=c1 state=TINKERING reason=awaiting_summary",
+    ]
+    # Once the learner has sent the summary itself, actions resume normally.
+    await next_step.on_learner_state(
+        "u1", "c1", "MASTERY", recent_messages=[{"role": "user", "content": "我覺得甲午戰爭輸在……"}]
+    )
+    assert (await _read())["category"] == "MOVE_FORWARD"
+
+
+@pytest.mark.asyncio
+async def test_check_question_after_mastery_still_offers_a_hint(redis):
+    await _turn("MASTERY")
+    await _read()  # summary first
+    await _turn("MASTERY")
+    check = (await _read())["message"]
+    await next_step.on_learner_state("u1", "c1", "MASTERY", recent_messages=[{"role": "user", "content": check}])
+    assert "提示" in (await _read())["text"]
