@@ -428,7 +428,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--variant", default="", help="Tag cached conversations from different backend versions.")
     parser.add_argument("--case-id", action="append", default=[])
     parser.add_argument("--max-cases", type=int, default=0)
-    parser.add_argument("--max-tokens", type=int, default=1600)
+    parser.add_argument("--max-tokens", type=int, default=2400)
     parser.add_argument("--judge-max-tokens", type=int, default=3000)
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--timeout", type=float, default=180.0)
