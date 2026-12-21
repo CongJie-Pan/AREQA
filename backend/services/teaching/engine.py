@@ -141,8 +141,11 @@ def render_system_prompt(request: TeachingRequest, materials: TeachingMaterials 
     )
     policy = request.response_policy or default_response_policy()
     self_summary = context_instructions._self_summary_instruction(request.last_user_msg)
+    direct_output_block = context_instructions._direct_output_instruction(policy)
     if self_summary:
         system_prompt += self_summary
+    elif direct_output_block:
+        system_prompt += direct_output_block
     elif capabilities.response_policy_overlay:
         # Topic Finder pins its own short coaching shape; a per-turn DEEP_DIVE
         # overlay here is what turned coach replies into long reports.
@@ -158,7 +161,7 @@ def render_system_prompt(request: TeachingRequest, materials: TeachingMaterials 
 
     if materials.working_memory:
         system_prompt += f"\n\n<working_memory>\n{materials.working_memory}\n</working_memory>"
-    if materials.learner_state is not None:
+    if materials.learner_state is not None and not direct_output_block:
         system_prompt += context_instructions._learner_state_instruction(materials.learner_state)
     if materials.roleplay_character:
         character = materials.roleplay_character

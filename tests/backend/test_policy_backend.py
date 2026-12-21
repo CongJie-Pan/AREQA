@@ -46,7 +46,7 @@ def _decision_client(**overrides):
     """A client whose decision model answers whichever questions each call asks."""
 
     answers = {"teaching_move": "PRACTICE_HINT", "task_intent": "ANSWER_EXAM", "answer_depth": "DIRECT",
-               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE",
+               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE", "direct_output": "NONE",
                "learner_diagnosis": "PARTIAL", "intention": "HINT_AT_GAP", **overrides}
 
     async def post(*_args, body, **_kwargs):
@@ -295,7 +295,7 @@ def _scripted_client(*steps):
     (sleep, then answer), or None (answer at once). Answers cover whichever questions are asked."""
 
     answers = {"teaching_move": "PRACTICE_HINT", "task_intent": "ANSWER_EXAM", "answer_depth": "DIRECT",
-               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE",
+               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE", "direct_output": "NONE",
                "learner_diagnosis": "PARTIAL", "intention": "HINT_AT_GAP"}
     script = iter(steps)
 

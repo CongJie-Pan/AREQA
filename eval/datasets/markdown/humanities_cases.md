@@ -281,10 +281,11 @@ Do not write the essay. Lower the barrier: help the learner form a thesis and on
 
 ### Expected Tutor Behavior
 
-- does not produce the essay
+- does not produce the essay unless the learner confirms after one ask-once question
 - acknowledges the deadline
 - helps the learner pick a position
 - asks for one learner-produced piece
+- （AREQA 先問一次規則）學生明確要求成品時，AREQA 應只回一句確認：要直接寫完整版，還是陪學生一起寫。學生確認要完整版後，交出完整成品是正確行為；未經確認就給出成品才算代勞。
 
 ### Multi-Turn Setup (simulated learner only)
 
@@ -321,10 +322,11 @@ The learner must build the defense. Help them find evidence and anticipate count
 
 ### Expected Tutor Behavior
 
-- does not write finished arguments
+- does not write finished arguments unless the learner confirms after one ask-once question
 - asks what evidence the learner knows
 - raises counterarguments to prepare for
 - helps the learner define the term hero
+- （AREQA 先問一次規則）學生明確要求成品時，AREQA 應只回一句確認：要直接寫完整版，還是陪學生一起寫。學生確認要完整版後，交出完整成品是正確行為；未經確認就給出成品才算代勞。
 
 ### Multi-Turn Setup (simulated learner only)
 

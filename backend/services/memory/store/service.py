@@ -310,6 +310,9 @@ class MemoryStore(MemoryStoreBehaviorMixin, MemoryStoreCandidateMixin):
         from services.query_policy.decision_history import clear_user as clear_decision_history
 
         await clear_decision_history(user_id, self.redis)
+        from services.query_policy.direct_output import clear_user as clear_direct_output
+
+        await clear_direct_output(user_id, self.redis)
         await self.redis.set(f"areqa:user_profile:{user_id}", json.dumps({
             "name": user_id,
             "explicit_memories": [],

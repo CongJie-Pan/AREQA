@@ -70,7 +70,7 @@ async def test_benchmark_measures_the_production_decision_call(monkeypatch):
     client = MagicMock()
     answers = {
         "teaching_move": "PRACTICE_HINT", "task_intent": "ANSWER_EXAM", "answer_depth": "DIRECT",
-        "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE",
+        "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE", "direct_output": "NONE",
     }
     client.with_options.return_value.post = AsyncMock(
         return_value={"answers": {name: {"choice": label} for name, label in answers.items()}},

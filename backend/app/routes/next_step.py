@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from auth import get_current_user
 from services.next_step import service as next_step_service
-from services.query_policy import decision_history
+from services.query_policy import decision_history, direct_output
 from services.next_step.rules import NextStepCategory
 
 router = APIRouter()
@@ -71,8 +71,9 @@ async def clear_next_step(
     conversation_id: str = Query(...),
     current_user_id: str = Depends(get_current_user),
 ):
-    """Called after a conversation is deleted so its next-step state and decision history go with it."""
+    """Called after a conversation is deleted so its next-step state, decision history and direct-output state go with it."""
     _validate_conversation_id(conversation_id)
     await next_step_service.clear_conversation(current_user_id, conversation_id)
     await decision_history.clear_conversation(current_user_id, conversation_id)
+    await direct_output.clear_conversation(current_user_id, conversation_id)
     return {"status": "ok"}

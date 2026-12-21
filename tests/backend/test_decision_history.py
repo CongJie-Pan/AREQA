@@ -118,7 +118,7 @@ def _policy(diagnosis="PARTIAL", move="PRACTICE_HINT", intention="HINT_AT_GAP"):
 
 def _decision_client(**overrides):
     answers = {"teaching_move": "PRACTICE_FEEDBACK", "task_intent": "DISCUSS_IDEA", "answer_depth": "SCAFFOLDED",
-               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE",
+               "visual_support": "NONE", "evidence_mode": "NONE", "learning_technique": "NONE", "direct_output": "NONE",
                "learner_diagnosis": "ONE_SIDED", "intention": "ELICIT_REASONING", **overrides}
 
     async def post(*_args, body, **_kwargs):

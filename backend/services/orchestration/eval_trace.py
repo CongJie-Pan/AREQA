@@ -19,6 +19,7 @@ from services.query_policy.models import ResponsePolicy
 logger = logging.getLogger(__name__)
 
 EVENT_NAME = "areqa_decision"
+PINNED_LABELS = frozenset({"self_summary", "confirm_direct_output", "direct_output", "none"})
 _blocked_logged = False
 
 
@@ -55,7 +56,7 @@ def decision_payload(policy: ResponsePolicy, *, source: str, history_len: int, p
         "source": source if source.isidentifier() else "unknown",
         "decided_by_model": bool(policy.decided_by_model),
         "history_len": int(history_len),
-        "pinned": pinned if pinned in {"self_summary", "none"} else "none",
+        "pinned": pinned if pinned in PINNED_LABELS else "none",
     }
 
 

@@ -14,8 +14,8 @@ from services.query_policy.classifier import (
     count_pdf_attachments,
 )
 from services.orchestration.trace import TurnLatencyTrace
-from services.query_policy.models import AttachmentTask, default_response_policy
-from services.query_policy import decision_history
+from services.query_policy.models import AttachmentTask, OutputMode, default_response_policy
+from services.query_policy import decision_history, direct_output
 from services.orchestration import eval_trace
 from services.query_policy.learning_guardrails import apply_self_summary_guardrail
 from services.query_policy.attachment_turn_policy import (
@@ -374,6 +374,17 @@ class OrchestrationExecutionMixin:
         if summary_policy is not response_policy:
             response_policy = summary_policy
             logger.info("orchestration.self_summary_guardrail_applied conversation_id=%s", conversation_id)
+        elif not use_local_paper_policy and capabilities_for(tutor_profile).response_policy_overlay:
+            # Ask once, then do the work: see services/query_policy/direct_output.py.
+            # Topic Finder and the PDF overview keep their own fixed answer shapes.
+            direct_policy = await direct_output.apply(
+                response_policy, user_id=user_id, conversation_id=conversation_id,
+            )
+            if direct_policy.output_mode is OutputMode.CONFIRM_DIRECT:
+                pinned = "confirm_direct_output"
+            elif direct_policy.output_mode is OutputMode.DIRECT:
+                pinned = "direct_output"
+            response_policy = direct_policy
         logger.info(
             "orchestration.response_policy_applied conversation_id=%s source=%s metadata=%s",
             conversation_id,

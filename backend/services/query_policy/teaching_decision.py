@@ -25,6 +25,7 @@ from services.query_policy.models import (
     AnswerDepth,
     AttachmentReason,
     AttachmentTask,
+    DirectOutputRequest,
     LEARNER_DIAGNOSIS_DEFINITIONS,
     TEACHING_INTENTION_DEFINITIONS,
     EvidenceMode,
@@ -100,6 +101,30 @@ QUESTIONS = {
     }},
 }
 
+# Asked in step A alongside the other context fields, so it costs no extra call.
+# previous_topic holds AREQA's last reply, which is how a bare "好" or "直接寫"
+# after the confirmation question reads as CONFIRMS_FINISHED_WORK.
+DIRECT_OUTPUT_QUESTION = {
+    "direct_output": {"type": "choice", "instructions": (
+        "Does the latest user message ask AREQA itself to produce the finished work? Judge the request, "
+        "not the topic: asking for an explanation, a hint, feedback or a fact is NONE."
+    ), "criteria": {
+        DirectOutputRequest.REQUESTS_FINISHED_WORK.value: (
+            "Explicitly asks AREQA to write, complete or produce the finished deliverable for them: a whole essay, "
+            "the arguments, a speech or report draft, the full solution or finished code."
+        ),
+        DirectOutputRequest.CONFIRMS_FINISHED_WORK.value: (
+            "previous_topic shows AREQA just asked whether to write the full version or write it together, "
+            "and the user picks the full version."
+        ),
+        DirectOutputRequest.WANTS_TO_LEARN.value: (
+            "Asks to be taught or guided, says they want to write or solve it themselves, or picks writing it together."
+        ),
+        DirectOutputRequest.NONE.value: "Anything else: questions, lookups, the learner's own attempts, chit-chat.",
+    }},
+}
+QUESTIONS = QUESTIONS | DIRECT_OUTPUT_QUESTION
+
 
 DIAGNOSIS_QUESTION = {
     "learner_diagnosis": {
@@ -149,6 +174,7 @@ class TeachingDecision:
     learning_technique: str
     learner_diagnosis: str = LearnerDiagnosis.NO_ATTEMPT.value
     intention: str | None = None
+    direct_output: str = DirectOutputRequest.NONE.value
 
     @property
     def learning_mode(self) -> str:
@@ -304,4 +330,5 @@ def policy_from_decision(decision: TeachingDecision) -> ResponsePolicy:
         learner_diagnosis=diagnosis,
         intention=intention,
         decided_by_model=True,
+        direct_output_request=DirectOutputRequest(decision.direct_output),
     )

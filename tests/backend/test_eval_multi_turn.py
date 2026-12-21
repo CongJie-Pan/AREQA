@@ -170,3 +170,17 @@ def test_fidelity_block_and_learner_chars():
     transcript = [{"kind": "initial", "user": "abcdef"}, {"kind": "learner", "user": "ab"},
                   {"kind": "summary_request", "user": "xxxxxxxxxx"}, {"kind": "summary", "user": "abcd"}]
     assert multi_turn_eval._mean_learner_chars(transcript) == 3.0
+
+
+def _pinned_turn(pinned: str, decided: bool = False) -> dict:
+    return {"decision": {"pinned": pinned, "decided_by_model": decided}}
+
+
+def test_direct_output_metrics_require_a_confirmation_first() -> None:
+    ok = [_pinned_turn("none", True), _pinned_turn("confirm_direct_output"), _pinned_turn("direct_output")]
+    assert multi_turn_eval.direct_output_metrics(ok) == {
+        "confirm_turns": 1, "direct_turns": 1, "confirmed_before_delivery": True,
+    }
+    skipped = [_pinned_turn("direct_output")]
+    assert multi_turn_eval.direct_output_metrics(skipped)["confirmed_before_delivery"] is False
+    assert multi_turn_eval.direct_output_metrics([_pinned_turn("none", True)])["confirmed_before_delivery"] is None

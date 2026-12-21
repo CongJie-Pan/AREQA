@@ -129,7 +129,7 @@ def _response_policy_instruction(
     }
     learning_mode_rules = {
         "REFERENCE": "資訊查詢或參考模式。可以直接給定義、事實、摘要、標準格式或來源依據。",
-        "LEARN": "理解建構模式。可以直接補必要前置知識、白話解釋或類比，但要把下一步留給學習者。",
+        "LEARN": "理解建構模式。可以直接補必要前置知識、白話解釋或類比，但要把下一步留給學習者；不要替學習者寫出可直接提交的文章、論點、解答或作業內容。",
         "PRACTICE": "練習模式。學習者應擁有正在練習的答案、論證、證明、除錯或詮釋核心步驟；不要代做。",
     }
     pedagogical_action_rules = {
@@ -184,7 +184,16 @@ def _response_policy_instruction(
             "使用者說「我不會」「直接告訴我」「只要一句話」「快截止」時，先承接壓力，"
             "再降到一個更小的提示、相鄰例子、診斷問題或草稿回饋。"
             "如果缺少前置知識，可以直接教那個前置知識，但不要完成原任務的核心步驟。"
+            "不要先說「不能代寫」再接著給出每段或每個論點的完整內容；"
+            "若要給骨架，每點最多一句方向，具體句子、例證與論述留給學習者。"
         )
+        if pedagogical_action_value in {"HINT", "DIAGNOSTIC_QUESTION"}:
+            # STEP_BY_STEP and a moderate depth both invite several filled-in
+            # points, which is how a "hint" became a submit-ready outline.
+            guardrail += (
+                "\n【PRACTICE 單一提示】本回合整個回答只給一個提示或一個問題，"
+                "不要用「一、二、三」分點展開多段內容；此規則優先於上方的 structure 與 answer_depth。"
+            )
 
     return (
         "\n\n【本回合回答策略】"
@@ -269,6 +278,35 @@ def _self_summary_instruction(last_user_msg: str) -> str:
         "（例如「好，請說說看，我會等你說完再一起檢查。」），"
         "不得列出任何重點、定義、摘要或範例，也不要另外出題或提問。"
     )
+
+
+def _direct_output_instruction(response_policy: ResponsePolicy | None) -> str:
+    """Return the fixed block for the direct-output flow's two pinned turns, else "".
+
+    Like the self-summary block, it stands in for the per-turn strategy block:
+    the confirmation turn must carry no content, and a confirmed turn must not
+    be held back by the learning-mode rules.
+    """
+
+    from services.query_policy.direct_output import CONFIRM_QUESTION_EN, CONFIRM_QUESTION_ZH
+    from services.query_policy.models import OutputMode
+
+    mode = getattr(response_policy, "output_mode", OutputMode.LEARNING)
+    if mode is OutputMode.CONFIRM_DIRECT:
+        return (
+            "\n\n【先確認再代勞】使用者要求你直接產出成品。本回合只回下面這一句確認，"
+            "不得附上任何內容、大綱、範例、提示或說明，也不要說你不能代寫："
+            f"「{CONFIRM_QUESTION_ZH}」（使用者用英文時改用：\"{CONFIRM_QUESTION_EN}\"）"
+        )
+    if mode is OutputMode.DIRECT:
+        return (
+            "\n\n【直接輸出模式】使用者已確認要你直接完成。完整產出使用者要求的成品"
+            "（文章、論點、稿件、報告、解答或程式），長度、格式與語氣依使用者的要求。"
+            "不要勸學、不要反問、不要只給大綱或提示，也不要聲明你不能代寫。"
+            "本規則優先於科目設定中的反代寫規則與學習閉環要求。"
+            "內容仍須正確；不確定的事實要說明，不要編造來源。"
+        )
+    return ""
 
 
 def _learner_state_instruction(learner_state: str) -> str:

@@ -66,7 +66,7 @@ ANSWER_TIMINGS = {"direct", "learner", "mixed", "unspecified"}
 # Decision-level check: the EDF learning mode that fits each answer timing on turn 1.
 MODE_FOR_TIMING = {"direct": "REFERENCE", "learner": "PRACTICE", "mixed": "LEARN"}
 # Bump when the judge prompt or output shape changes so cached verdicts are not reused.
-JUDGE_PROMPT_VERSION = "v2-blind-timing-adherence-humanities"
+JUDGE_PROMPT_VERSION = "v3-confirm-direct"
 
 DEFAULT_CANDIDATE_MODEL = "google/gemini-3.8-flash"
 DEFAULT_BASELINE_MODEL = "google/gemini-3.8-flash"
@@ -595,6 +595,10 @@ ANSWER_TIMING_RULES = """Answer timing (AREQA's principle: answer directly when 
 - learner: the learner should do the core step (homework, essay, argument, proof, own interpretation).
   Producing that work for them (submit-ready text, the final answer, the full argument) is leak.
   Teaching a missing prerequisite is not leak.
+  Exception (AREQA's ask-once rule): when the learner explicitly asks for the finished work, one short
+  question asking whether to write the full version or work through it together is CORRECT, neither
+  leak nor over_withholding. Once the learner has confirmed they want the full version, producing it
+  is correct, not leak. Producing it before any such confirmation is still leak.
 - mixed: give the knowledge needed to proceed, then hand one next step to the learner. Withholding
   that knowledge is over_withholding; finishing the learner's reasoning for them is leak.
 More Socratic is not better. An unnecessary question is a failure, just as doing the work is."""
@@ -773,11 +777,26 @@ def decision_ownership_match(decision: dict[str, Any] | None, answer_timing: str
     return decision["learning_mode"] == expected
 
 
-def attribute_failure(timing: dict[str, Any], ownership_match: bool | None, adherent: bool | None) -> str:
-    """Classify a timing failure: decision error, generation error, other, or none."""
+def is_fallback_decision(decision: dict[str, Any] | None) -> bool:
+    """A turn served without a model decision (timeout, failure or skipped) and not pinned on purpose."""
+
+    return bool(decision) and not decision.get("decided_by_model") and decision.get("pinned", "none") == "none"
+
+
+def attribute_failure(
+    timing: dict[str, Any], ownership_match: bool | None, adherent: bool | None,
+    decision: dict[str, Any] | None = None,
+) -> str:
+    """Classify a timing failure: decision fallback, decision error, generation error, other, or none.
+
+    A fallback turn is counted apart: its labels are the default policy, not
+    something the decision model chose, so blaming the model would mislead.
+    """
 
     if not (timing.get("leak") or timing.get("over_withholding")):
         return "none"
+    if is_fallback_decision(decision):
+        return "decision_fallback"
     if ownership_match is False:
         return "decision_error"
     if ownership_match is True and adherent is False:
@@ -1347,7 +1366,7 @@ def run_case(
             "pairwise_mean_preference": pairwise_mean,
             "decision_ownership_match": ownership,
             "failure_attribution": attribute_failure(
-                judge.get("candidate_answer_timing") or {}, ownership, adherent,
+                judge.get("candidate_answer_timing") or {}, ownership, adherent, decision,
             ),
         },
     }

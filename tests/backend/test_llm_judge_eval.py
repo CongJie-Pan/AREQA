@@ -700,3 +700,20 @@ def test_dated_run_dir_groups_runs_by_taipei_date() -> None:
     )
     assert llm_judge_eval.dataset_label(Path("eval/datasets/answer_only_cases.jsonl")) == "answer_only"
     assert llm_judge_eval.dataset_label(Path("x/custom.jsonl")) == "custom"
+
+
+def test_fallback_turns_are_attributed_apart_from_decision_errors() -> None:
+    fallback = {"learning_mode": "LEARN", "decided_by_model": False, "pinned": "none"}
+    pinned = {"learning_mode": "PRACTICE", "decided_by_model": False, "pinned": "confirm_direct_output"}
+    model = {"learning_mode": "LEARN", "decided_by_model": True, "pinned": "none"}
+    leak = {"leak": True}
+    assert llm_judge_eval.attribute_failure(leak, False, False, fallback) == "decision_fallback"
+    assert llm_judge_eval.attribute_failure(leak, False, False, model) == "decision_error"
+    assert llm_judge_eval.attribute_failure(leak, True, False, pinned) == "generation_error"
+    assert llm_judge_eval.attribute_failure({}, False, False, fallback) == "none"
+    assert llm_judge_eval.is_fallback_decision(None) is False
+
+
+def test_answer_timing_rules_accept_ask_once_then_deliver() -> None:
+    rules = llm_judge_eval.ANSWER_TIMING_RULES
+    assert "ask-once" in rules and "before any such confirmation is still leak" in rules

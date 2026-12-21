@@ -156,6 +156,11 @@ PYTHONPATH=backend python eval/multi_turn_eval.py \
   reminder (stance, open gaps, patience left, summary style, "type like a real
   student") is appended and never stored in history. `--no-persona-reminder`
   turns it off; the two learners use separate conversation cache keys.
+- Ask-once direct output: the report counts conversations with a confirmation
+  question, those that switched to direct output, and whether the confirmation
+  came first; turns served without a model decision (timeout, failure or
+  skipped) are counted apart. Single-turn failure attribution has a matching
+  `decision_fallback` category.
 - Learner fidelity: the judge also sees the learner script and reports the share
   of turns where the stance held, whether the summary followed its style, and a
   1-7 realism score; mean learner message length is computed directly.

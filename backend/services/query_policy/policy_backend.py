@@ -17,13 +17,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from time import perf_counter
 from typing import Any, Awaitable, Callable
 
 from config import settings
 from services.query_policy.decision_history import DecisionRecord, same_diagnosis_label
 from services.query_policy.learning_guardrails import _apply_learning_and_evidence_guardrails
-from services.query_policy.models import ResponsePolicy, default_response_policy
+from services.query_policy.models import (
+    FollowupMode,
+    LearningMode,
+    PedagogicalAction,
+    ResponsePolicy,
+    TeachingIntention,
+    default_response_policy,
+)
 from services.query_policy.pdf_guardrails import _apply_attachment_guardrails, _apply_pdf_auto_explain_guardrail
 from services.query_policy.teaching_decision import (
     BridgeStepFailed,
@@ -43,6 +51,33 @@ _SINGLE_CALL_RESERVE_MS = 400
 _MIN_SINGLE_CALL_MS = 250
 # Finish before the orchestration's own timeout cancels this task, so the outcome is logged.
 _TIMEOUT_MARGIN_MS = 50
+
+
+_PRACTICE_ACTIONS = {PedagogicalAction.HINT.value, PedagogicalAction.FEEDBACK.value}
+
+
+def fallback_policy(history: list[DecisionRecord]) -> ResponsePolicy:
+    """Policy served when the decision fails or runs late.
+
+    The default policy is LEARN / EXPLAIN_PREREQ, which explains directly; served
+    mid-practice it handed learners the work. When the last recorded decision
+    was a practice move, that move is kept instead. Still not a model decision,
+    so it is never recorded in the history.
+    """
+
+    policy = default_response_policy()
+    last = history[-1].action if history else ""
+    if last not in _PRACTICE_ACTIONS:
+        return policy
+    logger.info("policy.decision_fallback_kept_practice action=%s", last)
+    return replace(
+        policy,
+        learning_mode=LearningMode.PRACTICE,
+        pedagogical_action=PedagogicalAction(last),
+        followup_mode=FollowupMode.REQUIRED,
+        legacy_policy="PROBE_UNDERSTANDING",
+        intention=TeachingIntention.SUPPORT_THINKING,
+    )
 
 
 def serves_gemini() -> bool:
@@ -116,7 +151,7 @@ async def classify_decision_policy(
             "policy.decision_failed reason=%s bridge=%s bridge_fallback=%s history_len=%s duration_ms=%.1f",
             type(exc).__name__, "on" if bridge else "off", bridge_fallback, len(history), elapsed_ms(),
         )
-        return _guarded(default_response_policy(), user_msg, has_pdf_attachment)
+        return _guarded(fallback_policy(history), user_msg, has_pdf_attachment)
     logger.info(
         "policy.decision_selected model=%s move=%s_%s depth=%s diagnosis=%s intention=%s bridge=%s "
         "bridge_fallback=%s history_len=%s same_diagnosis_as_previous=%s duration_ms=%.1f",

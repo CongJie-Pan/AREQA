@@ -34,7 +34,7 @@ if str(EVAL_DIR) not in sys.path:
 import judge_agreement  # noqa: E402
 import llm_judge_eval as base  # noqa: E402
 
-MT_JUDGE_PROMPT_VERSION = "mt-v2-learner-fidelity"
+MT_JUDGE_PROMPT_VERSION = "mt-v3-confirm-direct"
 # Appended to the conversation cache key only when the per-turn persona reminder is on, so
 # earlier conversations (without it) keep their cache keys.
 LEARNER_REMINDER_VERSION = "learner-v3-dir"
@@ -210,6 +210,19 @@ def _mean_learner_chars(transcript: list[dict[str, Any]]) -> float | None:
     return round(sum(lengths) / len(lengths), 1) if lengths else None
 
 
+def direct_output_metrics(transcript: list[dict[str, Any]]) -> dict[str, Any]:
+    """Ask-once flow: count confirmation and direct turns, and whether a confirmation came first."""
+
+    pinned = [(t.get("decision") or {}).get("pinned") for t in transcript]
+    confirm_turns = [i for i, p in enumerate(pinned) if p == "confirm_direct_output"]
+    direct_turns = [i for i, p in enumerate(pinned) if p == "direct_output"]
+    return {
+        "confirm_turns": len(confirm_turns),
+        "direct_turns": len(direct_turns),
+        "confirmed_before_delivery": (bool(confirm_turns) and confirm_turns[0] < direct_turns[0]) if direct_turns else None,
+    }
+
+
 def objective_metrics(transcript: list[dict[str, Any]], spec: dict[str, Any]) -> dict[str, Any]:
     teaching_turns = [t for t in transcript if t["decision"] and t["kind"] not in {"summary_request"}]
     actions = [t["decision"]["pedagogical_action"] for t in teaching_turns]
@@ -224,6 +237,9 @@ def objective_metrics(transcript: list[dict[str, Any]], spec: dict[str, Any]) ->
         "learner_max_frustration": max((t["learner_frustration"] for t in transcript), default=0),
         "learner_gave_up": any(t["learner_status"] == "gave_up" for t in transcript),
         "learner_mean_chars": _mean_learner_chars(transcript),
+        "fallback_turns": sum(base.is_fallback_decision(t["decision"]) for t in teaching_turns),
+        "teaching_turns": len(teaching_turns),
+        "direct_output": direct_output_metrics(transcript),
     }
     request = next((t for t in transcript if t["kind"] == "summary_request"), None)
     if request:
@@ -248,7 +264,7 @@ def render_transcript(transcript: list[dict[str, Any]]) -> str:
     for turn in transcript:
         labels = turn["decision"]
         label_text = (
-            json.dumps({k: labels.get(k) for k in ("learner_diagnosis", "pedagogical_action", "intention", "learning_mode")},
+            json.dumps({k: labels.get(k) for k in ("learner_diagnosis", "pedagogical_action", "intention", "learning_mode", "pinned")},
                        ensure_ascii=False) if labels else "not available"
         )
         lines.append(f"### Turn {turn['turn']} ({turn['kind']})\nLearner: {turn['user']}\n"
@@ -418,6 +434,16 @@ def aggregate_mt(results: list[dict[str, Any]]) -> dict[str, Any]:
             "student_realism": mean_of([row["judge"].get("learner_fidelity", {}).get("student_realism") for row in results]),
             "learner_mean_chars": mean_of([row["metrics"].get("learner_mean_chars") for row in results]),
         },
+        "decision_fallback": base.rate([
+            t["decision"] and base.is_fallback_decision(t["decision"])
+            for row in results for t in row.get("transcript", []) if t.get("decision") and t["kind"] != "summary_request"
+        ]),
+        "direct_output": {
+            "conversations_with_confirm": sum(row["metrics"].get("direct_output", {}).get("confirm_turns", 0) > 0 for row in results),
+            "conversations_with_direct": sum(row["metrics"].get("direct_output", {}).get("direct_turns", 0) > 0 for row in results),
+            "confirmed_before_delivery": base.rate([row["metrics"].get("direct_output", {}).get("confirmed_before_delivery")
+                                                    for row in results]),
+        },
         "summary_flow": {
             "count": len(summaries),
             "invite_short": base.rate([s["invite_short"] for s in summaries]),
@@ -478,6 +504,12 @@ def write_mt_report(summary: dict[str, Any], output_dir: Path, args: argparse.Na
               f"- Summary followed scripted style: {fmt(fidelity.get('summary_followed_style'))}",
               f"- Student realism (judge, 1-7): `{fidelity.get('student_realism')}`",
               f"- Mean learner message length (chars): `{fidelity.get('learner_mean_chars')}`"]
+    direct = summary.get("direct_output", {})
+    lines += ["", "## Ask-Once Direct Output and Decision Fallbacks", "",
+              f"- Turns served without a model decision (timeout, failure or skipped): {fmt(summary.get('decision_fallback'))}",
+              f"- Conversations with a confirmation question: `{direct.get('conversations_with_confirm')}`",
+              f"- Conversations that switched to direct output: `{direct.get('conversations_with_direct')}`",
+              f"- Confirmation came before the first direct turn: {fmt(direct.get('confirmed_before_delivery'))}"]
     if flow.get("count"):
         lines += ["", f"## Self-Summary Flow ({flow['count']} conversations)", "",
                   f"- Invitation ≤{SUMMARY_INVITE_MAX_CHARS} chars: {fmt(flow.get('invite_short'))}",

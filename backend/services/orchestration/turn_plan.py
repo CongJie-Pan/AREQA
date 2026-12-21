@@ -192,7 +192,10 @@ class TurnPlanService:
                 memory_decision,
                 settings,
                 reason_code=memory_decision.reason_code,
-                policy_classifier=False,
+                # Sensitive words only deny memory. The teaching decision still
+                # runs: 〈背影〉 mentions 父親 on every turn and was served the
+                # default LEARN policy, which explains instead of guiding.
+                policy_classifier=True,
                 long_term_memory=False,
                 web_query_rewrite=False,
             )

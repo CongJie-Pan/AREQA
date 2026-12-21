@@ -78,6 +78,23 @@ class LearningMode(str, Enum):
     PRACTICE = "PRACTICE"
 
 
+class DirectOutputRequest(str, Enum):
+    """Does the latest message ask AREQA to produce the finished work itself?"""
+
+    REQUESTS_FINISHED_WORK = "REQUESTS_FINISHED_WORK"
+    CONFIRMS_FINISHED_WORK = "CONFIRMS_FINISHED_WORK"
+    WANTS_TO_LEARN = "WANTS_TO_LEARN"
+    NONE = "NONE"
+
+
+class OutputMode(str, Enum):
+    """How this turn answers: teach (default), ask once before doing the work, or do the work."""
+
+    LEARNING = "LEARNING"
+    CONFIRM_DIRECT = "CONFIRM_DIRECT"
+    DIRECT = "DIRECT"
+
+
 class PedagogicalAction(str, Enum):
     """Single feedback move selected by the EDF decision stage."""
 
@@ -287,6 +304,9 @@ class ResponsePolicy:
     # True only when a decision model produced this policy; fallbacks stay False
     # so their default labels never enter the decision history.
     decided_by_model: bool = field(default=False, repr=False, compare=False)
+    # Decision label for the direct-output flow; NONE when no decision model ran.
+    direct_output_request: DirectOutputRequest = DirectOutputRequest.NONE
+    output_mode: OutputMode = OutputMode.LEARNING
 
     def __post_init__(self) -> None:
         if self.intention is None:
