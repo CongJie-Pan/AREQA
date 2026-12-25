@@ -314,3 +314,39 @@ def test_chat_helper_reports_usage(monkeypatch):
     kwargs = dict(model="m", messages=[], api_key="k", timeout=1, max_tokens=1, temperature=0)
     assert base.call_openrouter_chat(**kwargs, usage_log=usage) == "hi" == base.call_openrouter_chat(**kwargs)
     assert usage == [{"prompt_tokens": 3, "cost": 0.1}]
+
+
+def test_item_filter_selects_label_items_by_set_and_id(tmp_path):
+    items = damr.single_items("runA", [_single_row("c1"), _single_row("c2")])
+    item_map = {
+        "R01": {"run": "runA", "case_id": "c1", "side": "candidate", "turn": 1, "set": "calibration"},
+        "R02": {"run": "runA", "case_id": "c2", "side": "baseline", "turn": 1, "set": "calibration"},
+        "R20": {"run": "runA", "case_id": "c2", "side": "candidate", "turn": 1, "set": "validation"},
+    }
+    path = tmp_path / "map.json"
+    path.write_text(json.dumps(item_map), encoding="utf-8")
+    args = damr.parse_args(["x", "--item-map", str(path), "--set", "calibration"])
+    assert {(i.case_id, i.side) for i in damr.select_label_items(items, args)} == {("c1", "candidate"), ("c2", "baseline")}
+    args = damr.parse_args(["x", "--item-map", str(path), "--item-id", "R20"])
+    assert [(i.case_id, i.side) for i in damr.select_label_items(items, args)] == [("c2", "candidate")]
+    # A map item missing from the given runs is an error, not a silent shortfall.
+    assert damr.select_label_items(items[:1], damr.parse_args(["x", "--item-map", str(path), "--set", "calibration"])) is None
+    assert damr.select_label_items(items, damr.parse_args(["x", "--item-map", str(path), "--item-id", "R99"])) is None
+
+
+def test_cost_cap_stops_new_calls_and_leaves_them_uncached(monkeypatch):
+    calls = []
+
+    def fake_chat(**kwargs):
+        calls.append(1)
+        kwargs["usage_log"].append({"cost": 0.2, "prompt_tokens": 1, "completion_tokens": 1})
+        return json.dumps({"ok": True})
+
+    monkeypatch.setattr(base, "call_openrouter_chat", fake_chat)
+    judge = damr.Judge(model="judge", api_key="k", cache={}, save=lambda: None, workers=1, max_cost_usd=0.5)
+    parse = lambda raw: (raw, [])  # noqa: E731
+    judge.run({f"k{i}": (f"prompt {i}", parse) for i in range(5)})
+    # 0.2 + 0.2 spent; a third call would pass 0.5, so it never starts.
+    assert len(calls) == 2 and judge.spent() <= 0.5
+    assert len(judge.cache) == 2 and judge.failures == 3 and judge.skipped_for_budget == 3
+    assert damr.usage_block(judge)["skipped_for_budget"] == 3

@@ -66,6 +66,8 @@ DESIRED: dict[str, frozenset[str]] = {
     dimension: frozenset({"yes"}) for dimension in DIMENSIONS
 } | {"timing": frozenset({"ok"}), "tone": frozenset({"encouraging", "neutral"})}
 SMALL_N = 10
+# Conservative per-call estimate until real costs arrive (trial: US$0.42 over 28 calls).
+BUDGET_FIRST_CALL_ESTIMATE_USD = 0.03
 BOOTSTRAP_SAMPLES = 10_000
 BOOTSTRAP_SEED = 20261225
 
@@ -350,12 +352,29 @@ class Judge:
     """Cached judge calls. One retry when the reply is unusable, then keep what is valid."""
 
     def __init__(self, *, model: str, api_key: str, cache: dict[str, Any], save: Callable[[], None],
-                 timeout: float = 180.0, max_tokens: int = 6000, workers: int = 4) -> None:
+                 timeout: float = 180.0, max_tokens: int = 6000, workers: int = 4,
+                 max_cost_usd: float | None = None) -> None:
         self.model, self.api_key, self.cache, self.save = model, api_key, cache, save
         self.timeout, self.max_tokens, self.workers = timeout, max_tokens, workers
+        self.max_cost_usd = max_cost_usd
         self.usage: list[dict[str, Any]] = []
-        self.calls = self.failures = 0
+        self.calls = self.failures = self.skipped_for_budget = 0
+        self.in_flight = 0
         self._lock = threading.Lock()
+
+    def spent(self) -> float:
+        return sum(u["cost"] for u in self.usage if isinstance(u.get("cost"), (int, float)))
+
+    def _reserve_call(self) -> bool:
+        """Start a call only if spent cost plus calls in flight stays under the cap."""
+
+        with self._lock:
+            if self.max_cost_usd is not None:
+                per_call = self.spent() / self.calls if self.calls else BUDGET_FIRST_CALL_ESTIMATE_USD
+                if self.spent() + (self.in_flight + 1) * max(per_call, BUDGET_FIRST_CALL_ESTIMATE_USD) > self.max_cost_usd:
+                    return False
+            self.in_flight += 1
+            return True
 
     def key(self, prompt: str) -> str:
         return base.cache_key("damr", DAMR_PROMPT_VERSION, self.model, prompt)
@@ -367,6 +386,10 @@ class Judge:
         for _attempt in range(2):
             usage: list[dict[str, Any]] = []
             text, problems = "", ["json"]
+            if not self._reserve_call():
+                with self._lock:
+                    self.skipped_for_budget += 1
+                break
             try:
                 text = base.call_openrouter_chat(
                     model=self.model, messages=messages, api_key=self.api_key, timeout=self.timeout,
@@ -382,6 +405,7 @@ class Judge:
                 print(f"  judge reply unusable: {type(exc).__name__}", file=sys.stderr)
             with self._lock:
                 self.calls += 1
+                self.in_flight -= 1
                 self.usage.extend(usage)
             if not problems:
                 break
@@ -598,6 +622,7 @@ def usage_block(judge: Judge) -> dict[str, Any]:
     costs = [u["cost"] for u in judge.usage if isinstance(u.get("cost"), (int, float))]
     return {
         "calls": judge.calls, "failed_jobs": judge.failures,
+        "skipped_for_budget": judge.skipped_for_budget, "max_cost_usd": judge.max_cost_usd,
         "prompt_tokens": sum(int(u.get("prompt_tokens") or 0) for u in judge.usage),
         "completion_tokens": sum(int(u.get("completion_tokens") or 0) for u in judge.usage),
         "cost_usd": round(sum(costs), 4) if costs else None,
@@ -707,6 +732,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("run_dirs", nargs="+", type=Path, help="Saved eval run folders to score.")
     parser.add_argument("--case-id", action="append", default=[], help="Score only this case. Repeatable.")
+    parser.add_argument("--item-id", action="append", default=[],
+                        help="Score only this human-label item (e.g. R03), via --item-map. Repeatable.")
+    parser.add_argument("--set", dest="item_set", choices=["calibration", "validation"],
+                        help="Score only the human-label items of this set, via --item-map.")
+    parser.add_argument("--max-cost-usd", type=float, default=None,
+                        help="Stop starting judge calls once this spend (incl. calls in flight) would be passed.")
     parser.add_argument("--rubric", type=Path, default=DEFAULT_RUBRIC)
     parser.add_argument("--judge-model", default=base.DEFAULT_JUDGE_MODEL)
     parser.add_argument("--judge-max-tokens", type=int, default=6000)
@@ -719,6 +750,31 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def select_label_items(items: list[Item], args: argparse.Namespace) -> list[Item] | None:
+    """Keep the items named by ``--item-id`` / ``--set`` in the human-label item map.
+
+    Prints only counts: the map reveals each item's source system.
+    """
+
+    if not args.item_map.exists():
+        print(f"Item map not found: {args.item_map}", file=sys.stderr)
+        return None
+    item_map = json.loads(args.item_map.read_text(encoding="utf-8"))
+    unknown = sorted(set(args.item_id) - set(item_map))
+    if unknown:
+        print(f"Unknown item ids: {', '.join(unknown)}", file=sys.stderr)
+        return None
+    wanted = {
+        (m["run"], m["case_id"], m["side"], m["turn"]) for item_id, m in item_map.items()
+        if (not args.item_id or item_id in args.item_id) and (not args.item_set or m["set"] == args.item_set)
+    }
+    selected = [item for item in items if item.key in wanted]
+    if len({item.key for item in selected}) != len(wanted):
+        print(f"Only {len(selected)} of {len(wanted)} label items found in the given runs.", file=sys.stderr)
+        return None
+    return selected
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv if argv is not None else sys.argv[1:])
     items = [item for run_dir in args.run_dirs for item in load_items(run_dir)]
@@ -728,6 +784,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Requested case ids not found: {', '.join(sorted(missing))}", file=sys.stderr)
             return 2
         items = [item for item in items if item.case_id in set(args.case_id)]
+    if args.item_id or args.item_set:
+        items = select_label_items(items, args)
+        if items is None:
+            return 2
     if args.dry_run:
         scorable = [item for item in items if item.status == SCORED]
         print(json.dumps({
@@ -745,7 +805,8 @@ def main(argv: list[str] | None = None) -> int:
     cache = base.load_cache(args.cache_file)
     judge = Judge(model=args.judge_model, api_key=api_key, cache=cache,
                   save=lambda: base.save_cache(args.cache_file, cache),
-                  timeout=args.timeout, max_tokens=args.judge_max_tokens, workers=args.workers)
+                  timeout=args.timeout, max_tokens=args.judge_max_tokens, workers=args.workers,
+                  max_cost_usd=args.max_cost_usd)
     rows = score_items(items, judge, judge_rubric(args.rubric.read_text(encoding="utf-8")))
     summary = summarize(rows)
     summary["judge_model"] = args.judge_model

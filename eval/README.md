@@ -244,6 +244,10 @@ PYTHONPATH=backend python eval/damr_eval.py eval/outputs/2026-12-21/140548_singl
 - Runs are listed apart because they come from different AREQA versions.
 - `damr_labels.csv` uses the human labelling CSV's `item_id` and column names. Its `context` is the
   judge's own reading; `context_used` is the one scoring followed.
+- `--set calibration|validation` or `--item-id R03` (repeatable) scores only human-label items,
+  looked up in `eval/outputs/human_label_items.json`. The map reveals each item's source, so the
+  script prints counts only. `--max-cost-usd 0.5` stops starting judge calls once spent cost plus
+  calls in flight would pass the cap; skipped jobs are not cached and are counted in `usage`.
 - The rubric (`eval/rubrics/humanities_damr_rubric.md`) is a draft awaiting teacher review, and the
   labels come from an LLM judge that has not been validated against humans. Numbers are not
   comparable with MRBench's tables.
