@@ -213,6 +213,41 @@ ICC(2,1) and Spearman for scores. A dimension is flagged unreliable when
 kappa < 0.4 or ICC < 0.5, and undetermined when n < 10 or it has no variance.
 Agreement shows only that two models judge alike, not that either is right.
 
+### Context-aware DAMR (`eval/damr_eval.py`)
+
+Desired Annotation Match Rate adapted from MRBench (Maurya et al., NAACL 2025), whose ideal
+labels are fixed for math remediation. Here the ideal depends on who should do the step.
+It re-reads saved run folders, so it never calls AREQA and leaves existing scores untouched.
+
+```bash
+PYTHONPATH=backend python eval/damr_eval.py eval/outputs/2026-12-21/140548_single_humanities \
+  eval/outputs/2026-12-21/201648_multi_full_dir            # --dry-run counts items without API calls
+```
+
+- **Two judge stages.** Context (`direct | mixed | learner`, whether the learner voiced a
+  problematic view, whether the question is interpretive) is judged from the learner message and
+  prior dialogue only. The answer is then labelled per dimension: rationale, verbatim quote, label.
+  Neither stage is told which system answered; the name and the length-limit notice are masked.
+- **Which context counts.** Single-turn follows the case's `answer_timing`, multi-turn the
+  per-turn judgment. Agreement with `answer_timing` is reported once per single-turn case.
+- **Not applicable** is set by code before the answer is seen: `guidance`/`action` when `direct`,
+  `identify`/`locate` without a problematic view, `open` when the question is not interpretive.
+- **DAMR** = desired labels / applicable labels, per dimension and context, never as one total.
+  `some` is not desired and is listed separately. Single-turn CIs are Wilson; multi-turn CIs
+  bootstrap whole conversations. † marks n < 10; ‡ marks a bootstrap with no variation.
+- **Excluded and counted:** API-error turns, later turns of that conversation, AREQA's ask-once
+  question, and the fixed self-summary invitation (which has its own metric).
+- **After the learner confirms direct output,** results appear under the strict definition
+  (primary: confirming does not change who should do the work) and the ask-once definition.
+- `timing` corresponds to `leak` / `over_withholding`. The old flags stay for history and are
+  only cross-tabulated, never counted as a second failure.
+- Runs are listed apart because they come from different AREQA versions.
+- `damr_labels.csv` uses the human labelling CSV's `item_id` and column names. Its `context` is the
+  judge's own reading; `context_used` is the one scoring followed.
+- The rubric (`eval/rubrics/humanities_damr_rubric.md`) is a draft awaiting teacher review, and the
+  labels come from an LLM judge that has not been validated against humans. Numbers are not
+  comparable with MRBench's tables.
+
 ### Limitations
 
 - The simulated learner is an LLM following a script. It tends to cooperate more

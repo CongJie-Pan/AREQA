@@ -477,6 +477,7 @@ def call_openrouter_chat(
     max_tokens: int,
     temperature: float,
     response_format: dict[str, Any] | None = None,
+    usage_log: list[dict[str, Any]] | None = None,
 ) -> str:
     payload: dict[str, Any] = {
         "model": model,
@@ -501,6 +502,9 @@ def call_openrouter_chat(
         raise RuntimeError(f"OpenRouter request failed for {model} with HTTP {status}: {body[:500]}")
     try:
         response = json.loads(body)
+        # Billed even when the content turns out to be unusable, so record it first.
+        if usage_log is not None and isinstance(response.get("usage"), dict):
+            usage_log.append(response["usage"])
         return str(response["choices"][0]["message"].get("content") or "").strip()
     except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"OpenRouter response for {model} did not contain message content") from exc
