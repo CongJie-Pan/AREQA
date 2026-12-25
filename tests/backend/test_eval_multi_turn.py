@@ -184,3 +184,134 @@ def test_direct_output_metrics_require_a_confirmation_first() -> None:
     skipped = [_pinned_turn("direct_output")]
     assert multi_turn_eval.direct_output_metrics(skipped)["confirmed_before_delivery"] is False
     assert multi_turn_eval.direct_output_metrics([_pinned_turn("none", True)])["confirmed_before_delivery"] is None
+
+
+# --- system errors, retries and incomplete conversations ------------------------
+
+API_ERROR_TEXT = "**[API Error]** 生成回答時發生錯誤，請稍後重試。"
+
+
+def _failing_turn(monkeypatch, fail_on: dict[int, int]):
+    """AREQA fake: call number -> how many attempts fail before success (99 = always)."""
+
+    state = {"turn": 0, "attempt": 0, "calls": 0}
+    good = {"answer": "你覺得哪個原因最重要？", "decision": {
+        "learner_diagnosis": "PARTIAL", "pedagogical_action": "SCAFFOLD", "intention": "ELICIT_REASONING",
+        "learning_mode": "LEARN", "history_len": 0, "pinned": "none", "source": "classifier", "decided_by_model": True}}
+
+    def fake_turn(**kwargs):
+        state["calls"] += 1
+        turn = (len(kwargs["messages"]) + 1) // 2
+        if turn != state["turn"]:
+            state["turn"], state["attempt"] = turn, 0
+        state["attempt"] += 1
+        if state["attempt"] <= fail_on.get(turn, 0):
+            return {"answer": API_ERROR_TEXT, "decision": good["decision"]}
+        return good
+
+    learner_calls = []
+
+    def fake_chat(**kwargs):
+        learner_calls.append(kwargs)
+        return json.dumps({"message": "我覺得就是民族意識。", "status": "continue", "frustration": 1}, ensure_ascii=False)
+
+    monkeypatch.setattr(base, "call_areqa_turn", fake_turn)
+    monkeypatch.setattr(base, "call_openrouter_chat", fake_chat)
+    return state, learner_calls
+
+
+def test_retry_recovers_a_transient_system_error(monkeypatch):
+    state, _ = _failing_turn(monkeypatch, {2: 1})
+    transcript = multi_turn_eval.run_conversation(_case(False), _args(max_turns=3, retry_delay=0), "key")
+    assert [t["answer_status"] for t in transcript] == ["ok", "ok", "ok"]
+    assert transcript[1]["attempts"] == 2 and state["calls"] == 4
+    assert multi_turn_eval.conversation_complete(transcript)
+    metrics = multi_turn_eval.objective_metrics(transcript, {})
+    assert metrics["system"]["retried_turns"] == 1 and metrics["system"]["retry_recovered"] == 1
+
+
+def test_persistent_system_error_stops_the_conversation(monkeypatch):
+    state, learner_calls = _failing_turn(monkeypatch, {2: 99})
+    transcript = multi_turn_eval.run_conversation(_case(False), _args(max_turns=5, retry_delay=0, api_retries=2), "key")
+    assert [t["answer_status"] for t in transcript] == ["ok", "api_error"]
+    assert transcript[-1]["attempts"] == 3 and state["calls"] == 4
+    # The learner is never asked to answer an error message.
+    assert len(learner_calls) == 1
+    assert not multi_turn_eval.conversation_complete(transcript)
+    metrics = multi_turn_eval.objective_metrics(transcript, {})
+    assert metrics["teaching_turns"] == 1 and metrics["system"]["failed_turn"] == 2
+
+
+def test_main_does_not_judge_or_cache_an_incomplete_conversation(monkeypatch, tmp_path):
+    _failing_turn(monkeypatch, {2: 99})
+    judged = []
+    monkeypatch.setattr(multi_turn_eval, "judge_conversation", lambda *a, **k: judged.append(a) or {})
+    monkeypatch.setattr(base, "load_cases", lambda _path: [_case(False)])
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    cache_file = tmp_path / "cache.json"
+    code = multi_turn_eval.main(["--output-dir", str(tmp_path), "--cache-file", str(cache_file),
+                                 "--max-turns", "4", "--retry-delay", "0"])
+    assert code == 0 and judged == []
+    assert not any(key for key in json.loads(cache_file.read_text() or "{}"))
+    summary = json.loads(next(tmp_path.glob("*/*/summary.json")).read_text())
+    assert summary["conversations"] == 0
+    assert summary["system"]["incomplete"] == [{"case_id": "mt_case", "failed_turn": 2}]
+
+
+def _row(case_id, transcript, judge_turns, scores=5):
+    return {
+        "case": {"case_id": case_id},
+        "transcript": transcript,
+        "judge": {"scores": {d: {"score": scores} for d in multi_turn_eval.MT_SCORE_DIMENSIONS},
+                  "turns": judge_turns, "learner_frustration": {"expressed": False, "gave_up": False},
+                  "humanities_scores": None, "summary_invite_ok": None, "learner_fidelity": {}},
+        "metrics": multi_turn_eval.objective_metrics(transcript, {}),
+    }
+
+
+def _turn(n, answer):
+    return {"turn": n, "kind": "learner", "user": "u", "answer": answer, "learner_status": "continue",
+            "learner_frustration": 0,
+            "decision": {"learner_diagnosis": "PARTIAL", "pedagogical_action": "SCAFFOLD", "pinned": "none",
+                         "source": "classifier", "decided_by_model": True}}
+
+
+def test_aggregate_excludes_error_turns_and_incomplete_conversations():
+    """Old outputs: error replies were judged as over-withholding; the rescore drops them."""
+
+    truncated = "正文（回答已達單次長度上限而中斷，可以回覆「繼續」讓我接著說。）"
+    complete = _row("ok_case", [_turn(1, "好"), _turn(2, truncated)],
+                    [{"turn": 1, "leak": False, "over_withholding": False, "adherent": True},
+                     {"turn": 2, "leak": False, "over_withholding": False, "adherent": True}], scores=6)
+    broken = _row("err_case", [_turn(1, "給太多"), _turn(2, API_ERROR_TEXT), _turn(3, API_ERROR_TEXT)],
+                  [{"turn": 1, "leak": True, "over_withholding": False, "adherent": False},
+                   {"turn": 2, "leak": False, "over_withholding": True, "adherent": False},
+                   {"turn": 3, "leak": False, "over_withholding": True, "adherent": False}], scores=2)
+    summary = multi_turn_eval.aggregate_mt([complete, broken])
+    assert summary["conversations"] == 1 and summary["scores"]["logic"] == 6
+    assert summary["per_turn"]["over_withholding"]["count"] == 0
+    assert summary["per_turn"]["leak"]["n"] == 2
+    system = summary["system"]
+    assert system["incomplete"] == [{"case_id": "err_case", "failed_turn": 2}]
+    assert system["turns"] == 5 and system["valid_turns"] == 3
+    assert system["api_error_rate"]["count"] == 2
+    assert system["truncated"]["count"] == 1 and system["truncated"]["n"] == 3
+    # Label-only metrics still use the valid turn of the incomplete conversation.
+    assert summary["decision_fallback"]["n"] == 3
+
+
+def test_rescore_lists_conversations_that_need_an_api_run(tmp_path):
+    spec = importlib.util.spec_from_file_location("rescore_outputs", ROOT / "eval" / "rescore_outputs.py")
+    rescore = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rescore)
+    broken = _row("err_case", [_turn(1, "好"), _turn(2, "[ERROR] stream_failed")],
+                  [{"turn": 1, "leak": False, "over_withholding": False, "adherent": True},
+                   {"turn": 2, "leak": False, "over_withholding": True, "adherent": False}])
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "transcripts.jsonl").write_text(json.dumps(broken, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert rescore.main([str(run)]) == 0
+    result = json.loads((run / "summary_rescored.json").read_text(encoding="utf-8"))
+    assert result["rescore"]["needs_api_run"][0]["case_id"] == "err_case"
+    assert result["rescore"]["needs_api_run"][0]["action"] == "rerun_conversation"
+    assert result["system"]["complete"] == 0

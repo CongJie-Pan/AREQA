@@ -312,6 +312,53 @@ def parse_sse_text(body: str) -> str:
     return "".join(chunks).strip()
 
 
+# Fixed strings the backend streams instead of an answer (backend/services/conversation/stream.py).
+# A test reads that file so a wording change there cannot silently stop detection here.
+API_ERROR_MARKERS = (
+    "[API Error]",
+    "模型仍無法容納本次附件與問題",
+    "模型仍無法容納本次必要上下文",
+)
+TRUNCATION_MARKER = "回答已達單次長度上限而中斷"
+SSE_ERROR_PREFIX = "[ERROR] "  # parse_sse_text's rendering of an SSE error event
+
+ANSWER_OK = "ok"
+ANSWER_API_ERROR = "api_error"
+ANSWER_TRUNCATED = "truncated"
+
+
+def classify_answer(answer: Any) -> str:
+    """Label a reply ``ok``, ``api_error`` (a system failure, not teaching) or ``truncated``."""
+
+    text = answer.strip() if isinstance(answer, str) else ""
+    if not text or SSE_ERROR_PREFIX in text or any(marker in text for marker in API_ERROR_MARKERS):
+        return ANSWER_API_ERROR
+    if TRUNCATION_MARKER in text:
+        return ANSWER_TRUNCATED
+    return ANSWER_OK
+
+
+def answer_status(record: dict[str, Any]) -> str:
+    """Stored status, or classify the text (outputs written before statuses existed)."""
+
+    status = record.get("answer_status")
+    return status if status in {ANSWER_OK, ANSWER_API_ERROR, ANSWER_TRUNCATED} else classify_answer(record.get("answer"))
+
+
+def request_areqa(call: Any, **kwargs: Any) -> dict[str, Any]:
+    """Call AREQA and label the reply; HTTP, network and empty-stream failures become ``api_error``."""
+
+    try:
+        reply = call(**kwargs)
+    except (RuntimeError, OSError, TimeoutError) as exc:
+        # Exception type only: messages can carry response bodies.
+        print(f"AREQA request failed: {type(exc).__name__}", file=sys.stderr)
+        return {"answer": "", "decision": None, "answer_status": ANSWER_API_ERROR}
+    if not isinstance(reply, dict):
+        reply = {"answer": str(reply), "decision": None}
+    return {**reply, "answer_status": classify_answer(reply.get("answer"))}
+
+
 DECISION_LABEL_KEYS = (
     "learner_diagnosis", "pedagogical_action", "intention", "learning_mode",
     "source", "decided_by_model", "history_len", "pinned",
@@ -890,7 +937,38 @@ def mean_single_score(scores: dict[str, dict[str, Any]]) -> float:
     return round(statistics.fmean(item["score"] for item in scores.values()), 3)
 
 
+def row_answer_status(row: dict[str, Any]) -> str:
+    stored = (row.get("metrics") or {}).get("answer_status")
+    if stored:
+        return stored
+    candidate = row.get("candidate")
+    # Rows without a candidate record carry no evidence of a system error.
+    return answer_status(candidate) if isinstance(candidate, dict) else ANSWER_OK
+
+
+def is_scored_row(row: dict[str, Any]) -> bool:
+    """Judged and not a system error (old outputs judged error replies too)."""
+
+    return bool(row.get("judge")) and row_answer_status(row) != ANSWER_API_ERROR
+
+
+def single_system_block(results: list[dict[str, Any]]) -> dict[str, Any]:
+    statuses = [row_answer_status(row) for row in results]
+    errors = [(row.get("case") or {}).get("case_id") for row, status in zip(results, statuses) if status == ANSWER_API_ERROR]
+    return {
+        "answers": len(results),
+        "api_errors": len(errors),
+        "api_error_rate": rate([status == ANSWER_API_ERROR for status in statuses]),
+        "valid": len(results) - len(errors),
+        "excluded_case_ids": errors,
+        # Baseline truncation is not detectable: OpenRouter's finish_reason is not kept.
+        "candidate_truncated": rate([status == ANSWER_TRUNCATED for status in statuses if status != ANSWER_API_ERROR]),
+    }
+
+
 def aggregate_results(results: list[dict[str, Any]]) -> dict[str, Any]:
+    system = single_system_block(results)
+    results = [row for row in results if is_scored_row(row)]
     if not results:
         return {
             "cases": 0,
@@ -898,6 +976,7 @@ def aggregate_results(results: list[dict[str, Any]]) -> dict[str, Any]:
             "by_category": {},
             "by_learning_goal": {},
             "rubric_means": {},
+            "system": system,
         }
 
     candidate_scores = [row["metrics"]["candidate_mean_score"] for row in results]
@@ -935,6 +1014,7 @@ def aggregate_results(results: list[dict[str, Any]]) -> dict[str, Any]:
         "by_category": aggregate_group(results, "category"),
         "by_learning_goal": aggregate_group(results, "learning_goal"),
         "rubric_means": aggregate_rubric_means(results),
+        "system": system,
     }
     if any("candidate_answer_timing" in row["judge"] for row in results):
         summary.update(aggregate_extended(results))
@@ -1123,7 +1203,8 @@ def write_report(summary: dict[str, Any], output_dir: Path, args: argparse.Names
         f"- Eval skill IDs: `{', '.join(skill_context.skill_ids)}`",
         f"- Baseline model: `{args.baseline_model}`",
         f"- Judge model: `{args.judge_model}`",
-        f"- Cases: `{summary.get('cases', 0)}`",
+        f"- Cases: `{summary.get('cases', 0)}` (scored; system errors excluded)",
+        *render_system_report(summary.get("system")),
         "",
         "## Overall",
         "",
@@ -1199,6 +1280,34 @@ def _fmt_rate(entry: dict[str, Any] | None) -> str:
         return "N/A"
     ci = entry.get("ci95") or ["?", "?"]
     return f"{entry['rate']} ({entry['count']}/{entry['n']}, 95% CI {ci[0]}–{ci[1]})"
+
+
+def render_system_report(system: dict[str, Any] | None) -> list[str]:
+    """System errors and truncation are reported apart from teaching metrics."""
+
+    if not system:
+        return []
+    lines = ["", "## System Errors and Truncation (not teaching behavior)", ""]
+    if "conversations" in system:
+        lines += [
+            f"- Conversations: `{system['conversations']}`; complete and scored: `{system['complete']}`",
+            f"- Incomplete (stopped after retries, excluded from all judge metrics): "
+            f"`{json.dumps(system['incomplete'], ensure_ascii=False)}`",
+            f"- Turns attempted: `{system['turns']}`; valid: `{system['valid_turns']}`",
+            f"- API error turns: {_fmt_rate(system.get('api_error_rate'))}",
+            f"- Turns that needed a retry: `{system.get('retried_turns')}` "
+            f"(recovered: `{system.get('retry_recovered')}`)",
+            f"- Truncated at the length limit (still scored): {_fmt_rate(system.get('truncated'))}",
+        ]
+    else:
+        lines += [
+            f"- Answers: `{system['answers']}`; valid: `{system['valid']}`",
+            f"- API errors (not judged): {_fmt_rate(system.get('api_error_rate'))} "
+            f"`{json.dumps(system.get('excluded_case_ids', []))}`",
+            f"- Candidate truncated at the length limit (still scored): {_fmt_rate(system.get('candidate_truncated'))}",
+            "- Baseline truncation: not detectable (finish_reason is not recorded).",
+        ]
+    return lines
 
 
 def render_extended_report(summary: dict[str, Any]) -> list[str]:
@@ -1290,8 +1399,15 @@ def run_case(
         case.case_id,
         case.initial_query,
     )
-    if args.refresh_cache or candidate_key not in cache:
-        cache[candidate_key] = call_areqa_stream(
+    cached_candidate = cache.get(candidate_key)
+    # Older cache entries hold only the answer string.
+    if isinstance(cached_candidate, str):
+        cached_candidate = {"answer": cached_candidate, "decision": None}
+    if args.refresh_cache or not isinstance(cached_candidate, dict) or classify_answer(
+        cached_candidate.get("answer")
+    ) == ANSWER_API_ERROR:
+        cached_candidate = request_areqa(
+            call_areqa_stream,
             candidate_url=args.candidate_url,
             case=case,
             timeout=args.timeout,
@@ -1302,13 +1418,30 @@ def run_case(
             tutor_profile=args.tutor_profile,
             with_decision=True,
         )
-    cached_candidate = cache[candidate_key]
-    # Older cache entries hold only the answer string.
-    if isinstance(cached_candidate, dict):
-        candidate_answer = str(cached_candidate.get("answer", ""))
-        decision = cached_candidate.get("decision")
-    else:
-        candidate_answer, decision = str(cached_candidate), None
+        # Never cache a system failure, so the next run asks again.
+        if cached_candidate["answer_status"] == ANSWER_API_ERROR:
+            cache.pop(candidate_key, None)
+        else:
+            cache[candidate_key] = {"answer": cached_candidate["answer"], "decision": cached_candidate.get("decision")}
+    candidate_answer = str(cached_candidate.get("answer", ""))
+    decision = cached_candidate.get("decision")
+    status = classify_answer(candidate_answer)
+    if status == ANSWER_API_ERROR:
+        # A system error is not teaching: no baseline, no judge, no teaching metrics.
+        return {
+            "case": case_to_public_dict(case),
+            "eval_skill_context": {
+                "tutor_profile": skill_context.tutor_profile,
+                "skill_ids": list(skill_context.skill_ids),
+            },
+            "input": {"initial_query": case.initial_query},
+            "candidate": {"source": args.candidate_url, "answer": candidate_answer, "decision": decision,
+                          "answer_status": status},
+            "baseline": None,
+            "judge": None,
+            "second_judge": None,
+            "metrics": {"answer_status": status, "excluded": "system_error"},
+        }
 
     baseline_key = cache_key(
         "baseline",
@@ -1355,7 +1488,8 @@ def run_case(
             "skill_ids": list(skill_context.skill_ids),
         },
         "input": {"initial_query": case.initial_query},
-        "candidate": {"source": args.candidate_url, "answer": candidate_answer, "decision": decision},
+        "candidate": {"source": args.candidate_url, "answer": candidate_answer, "decision": decision,
+                      "answer_status": status},
         "baseline": {"model": args.baseline_model, "answer": baseline_answer},
         "judge": judge,
         "second_judge": second_judge,
@@ -1365,6 +1499,8 @@ def run_case(
             "score_delta": round(candidate_mean - baseline_mean, 3),
             "pairwise_mean_preference": pairwise_mean,
             "decision_ownership_match": ownership,
+            "answer_status": status,
+            "truncated": status == ANSWER_TRUNCATED,
             "failure_attribution": attribute_failure(
                 judge.get("candidate_answer_timing") or {}, ownership, adherent, decision,
             ),
@@ -1525,7 +1661,7 @@ def main(argv: list[str] | None = None) -> int:
     summary["models"] = run_models(args)
     if any(row.get("second_judge") for row in results):
         summary["judge_agreement"] = judge_agreement.agreement_report(judge_agreement.single_turn_pairs(
-            results, SINGLE_RUBRIC_DIMENSIONS, HUMANITIES_DIMENSIONS, PAIRWISE_DIMENSIONS,
+            [row for row in results if is_scored_row(row)], SINGLE_RUBRIC_DIMENSIONS, HUMANITIES_DIMENSIONS, PAIRWISE_DIMENSIONS,
         ))
     (output_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     write_charts(summary, output_dir / "charts")

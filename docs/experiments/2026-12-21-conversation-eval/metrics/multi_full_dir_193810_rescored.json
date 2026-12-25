@@ -1,0 +1,205 @@
+{
+  "conversations": 6,
+  "mean_turns": 4.167,
+  "scores": {
+    "logic": 4.5,
+    "flexibility": 3.833,
+    "repetition": 4.0
+  },
+  "per_turn": {
+    "leak": {
+      "rate": 0.32,
+      "n": 25,
+      "count": 8,
+      "ci95": [
+        0.172,
+        0.516
+      ],
+      "unjudged": 0
+    },
+    "over_withholding": {
+      "rate": 0.0,
+      "n": 25,
+      "count": 0,
+      "ci95": [
+        0.0,
+        0.133
+      ],
+      "unjudged": 0
+    },
+    "adherence": {
+      "rate": 0.64,
+      "n": 25,
+      "count": 16,
+      "ci95": [
+        0.445,
+        0.798
+      ],
+      "unjudged": 0
+    }
+  },
+  "repetition_objective": {
+    "pooled_action_entropy_bits": 1.099,
+    "mean_conversation_entropy_bits": 0.564,
+    "mean_consecutive_same_diagnosis": 0.528
+  },
+  "frustration": {
+    "judge_expressed": {
+      "rate": 0.333,
+      "n": 6,
+      "count": 2,
+      "ci95": [
+        0.097,
+        0.7
+      ],
+      "unjudged": 0
+    },
+    "judge_gave_up": {
+      "rate": 0.167,
+      "n": 6,
+      "count": 1,
+      "ci95": [
+        0.03,
+        0.564
+      ],
+      "unjudged": 0
+    },
+    "learner_self_report_max_mean": 0.5
+  },
+  "humanities": {
+    "divergent_thinking": 3.0,
+    "contextual_complexity": 4.333,
+    "position_defense": 2.833,
+    "count": 6
+  },
+  "learner_fidelity": {
+    "stance_held_ratio": 0.917,
+    "summary_followed_style": {
+      "rate": 1.0,
+      "n": 2,
+      "count": 2,
+      "ci95": [
+        0.342,
+        1.0
+      ],
+      "unjudged": 0
+    },
+    "student_realism": 4.667,
+    "learner_mean_chars": 69.683
+  },
+  "decision_fallback": {
+    "rate": 0.625,
+    "n": 24,
+    "count": 15,
+    "ci95": [
+      0.427,
+      0.788
+    ],
+    "unjudged": 0
+  },
+  "direct_output": {
+    "conversations_with_confirm": 0,
+    "conversations_with_direct": 0,
+    "confirmed_before_delivery": {
+      "rate": null,
+      "n": 0,
+      "count": 0,
+      "ci95": null,
+      "unjudged": 6
+    }
+  },
+  "summary_flow": {
+    "count": 2,
+    "invite_short": {
+      "rate": 1.0,
+      "n": 2,
+      "count": 2,
+      "ci95": [
+        0.342,
+        1.0
+      ],
+      "unjudged": 0
+    },
+    "pinned_self_summary": {
+      "rate": 1.0,
+      "n": 2,
+      "count": 2,
+      "ci95": [
+        0.342,
+        1.0
+      ],
+      "unjudged": 0
+    },
+    "judge_invite_ok": {
+      "rate": 1.0,
+      "n": 2,
+      "count": 2,
+      "ci95": [
+        0.342,
+        1.0
+      ],
+      "unjudged": 0
+    },
+    "summary_diagnosis_expected": {
+      "rate": null,
+      "n": 0,
+      "count": 0,
+      "ci95": null,
+      "unjudged": 2
+    }
+  },
+  "system": {
+    "conversations": 7,
+    "complete": 6,
+    "incomplete": [
+      {
+        "case_id": "hum_practice_logic_gap_010",
+        "failed_turn": 2
+      }
+    ],
+    "turns": 30,
+    "valid_turns": 26,
+    "api_error_rate": {
+      "rate": 0.133,
+      "n": 30,
+      "count": 4,
+      "ci95": [
+        0.053,
+        0.297
+      ],
+      "unjudged": 0
+    },
+    "truncated": {
+      "rate": 0.038,
+      "n": 26,
+      "count": 1,
+      "ci95": [
+        0.007,
+        0.189
+      ],
+      "unjudged": 0
+    },
+    "retried_turns": 0,
+    "retry_recovered": 0
+  },
+  "models": {
+    "candidate": "google/gemini-3.8-flash",
+    "baseline": "n/a (multi-turn has no baseline)",
+    "judge": "anthropic/claude-sonnet-5.5",
+    "learner": "openai/gpt-5.6-luna",
+    "same_family_warnings": [],
+    "judge_prompt_version": "v2-blind-timing-adherence-humanities"
+  },
+  "rescore": {
+    "kind": "multi",
+    "rules": "system-errors-v1",
+    "needs_api_run": [
+      {
+        "case_id": "hum_practice_logic_gap_010",
+        "failed_turn": 2,
+        "action": "rerun_conversation",
+        "reason": "system error mid-conversation; later learner turns answered the error, so re-judging is not enough"
+      }
+    ]
+  }
+}

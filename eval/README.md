@@ -176,6 +176,36 @@ PYTHONPATH=backend python eval/multi_turn_eval.py \
 - Output: `eval/outputs/YYYY-MM-DD/HHMMSS_multi_<full|ablate>[_dir]/transcripts.jsonl` (full text, per-turn labels and
   judge rationales), `summary.json` and `report.md`. Conversations are cached.
 
+### System errors and truncation
+
+API errors and truncation are not teaching behavior, so they are kept out of teaching metrics.
+
+- `classify_answer` labels each AREQA reply `ok`, `api_error` or `truncated`.
+  - `api_error` covers the backend's `[API Error]` and context-overflow messages, an SSE
+    error event (`[ERROR] ...`), an HTTP error and an empty stream.
+  - `truncated` is the backend's "已達單次長度上限" notice.
+  - A test checks these strings against `backend/services/conversation/stream.py`.
+- Single-turn:
+  - An `api_error` case gets no baseline and no judge call, and enters no teaching metric.
+  - `summary.json["system"]` reports the error rate, the valid cases and the candidate
+    truncation rate. Baseline truncation is not detectable.
+- Multi-turn:
+  - A turn with `api_error` is retried (`--api-retries 2`, `--retry-delay 3`).
+  - If it still fails, the conversation stops and is marked `complete: false`. It is not
+    judged, and no judge score or per-turn label from it is counted.
+  - Decision-label metrics still use its valid turns.
+- Truncated replies are judged as usual and counted separately.
+- Error replies and incomplete conversations are never cached, so the next run tries them again.
+- A retry resends the same turn. The backend may already have recorded the failed turn's
+  decision, so the decision history can hold one extra entry.
+- Re-apply these rules to saved outputs without any API call:
+
+```bash
+PYTHONPATH=backend python eval/rescore_outputs.py eval/outputs/2026-12-21/193810_multi_full_dir
+```
+
+  This writes `summary_rescored.json` and lists the conversations that need a new API run.
+
 ### Judge agreement
 
 `eval/judge_agreement.py` computes Cohen's kappa for boolean dimensions, and

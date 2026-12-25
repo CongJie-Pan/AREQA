@@ -717,3 +717,104 @@ def test_fallback_turns_are_attributed_apart_from_decision_errors() -> None:
 def test_answer_timing_rules_accept_ask_once_then_deliver() -> None:
     rules = llm_judge_eval.ANSWER_TIMING_RULES
     assert "ask-once" in rules and "before any such confirmation is still leak" in rules
+
+
+# --- system errors and truncation ------------------------------------------------
+
+def test_classify_answer_separates_system_errors_from_teaching() -> None:
+    classify = llm_judge_eval.classify_answer
+    assert classify("**[API Error]** 生成回答時發生錯誤，請稍後重試。") == "api_error"
+    assert classify("[ERROR] stream_failed") == "api_error"
+    assert classify("partial answer[ERROR] stream_failed") == "api_error"
+    assert classify("模型仍無法容納本次必要上下文，請精簡問題後重試。") == "api_error"
+    assert classify("") == "api_error" and classify(None) == "api_error"
+    assert classify("正文……\n\n（回答已達單次長度上限而中斷，可以回覆「繼續」讓我接著說。）") == "truncated"
+    assert classify("你覺得哪個原因最重要？") == "ok"
+
+
+def test_markers_still_match_the_backend_stream_text() -> None:
+    """Guards detection against a wording change in the backend."""
+
+    source = (ROOT / "backend" / "services" / "conversation" / "stream.py").read_text(encoding="utf-8")
+    for marker in (*llm_judge_eval.API_ERROR_MARKERS, llm_judge_eval.TRUNCATION_MARKER):
+        assert marker in source
+
+
+def test_request_areqa_turns_request_failures_into_api_error() -> None:
+    def failing(**_kwargs):
+        raise RuntimeError("AREQA candidate request failed with HTTP 502: body")
+
+    reply = llm_judge_eval.request_areqa(failing)
+    assert reply == {"answer": "", "decision": None, "answer_status": "api_error"}
+    ok = llm_judge_eval.request_areqa(lambda **_k: {"answer": "hi", "decision": {"pinned": "none"}})
+    assert ok["answer_status"] == "ok" and ok["decision"] == {"pinned": "none"}
+
+
+def _fake_backend(monkeypatch, candidate_bodies: list[str]) -> list[str]:
+    calls: list[str] = []
+    bodies = iter(candidate_bodies)
+
+    def fake_post_json(url, payload, headers, timeout):
+        if url == "http://backend.test/api/v1/stream":
+            calls.append("candidate")
+            return 200, next(bodies)
+        calls.append(str(payload["model"]))
+        if payload["model"] == "google/gemini-3.8-flash":
+            return 200, _openrouter_response("Baseline answer")
+        return 200, _openrouter_response(json.dumps(_judge_payload(), ensure_ascii=False))
+
+    monkeypatch.setattr(llm_judge_eval, "post_json", fake_post_json)
+    return calls
+
+
+def _sse(text: str) -> str:
+    return f"data: {json.dumps({'choices': [{'delta': {'content': text}}]}, ensure_ascii=False)}\n\ndata: [DONE]\n\n"
+
+
+def _run_args():
+    args = llm_judge_eval.parse_args([])
+    args.candidate_url = "http://backend.test/api/v1/stream"
+    args.refresh_cache = False
+    args.no_rag = True
+    return args
+
+
+def test_api_error_case_is_not_judged_not_cached_and_retried_next_run(monkeypatch) -> None:
+    calls = _fake_backend(monkeypatch, [_sse("**[API Error]** 生成回答時發生錯誤，請稍後重試。"), _sse("Real answer")])
+    cache: dict[str, object] = {}
+    args = _run_args()
+    first = llm_judge_eval.run_case(case=_case(), args=args, rubric_text="r", cache=cache, api_key="k")
+    assert first["judge"] is None and first["baseline"] is None
+    assert first["metrics"] == {"answer_status": "api_error", "excluded": "system_error"}
+    assert calls == ["candidate"] and cache == {}
+    second = llm_judge_eval.run_case(case=_case(), args=args, rubric_text="r", cache=cache, api_key="k")
+    assert second["candidate"]["answer"] == "Real answer" and second["judge"]["winner"] == "candidate"
+
+
+def test_truncated_case_is_judged_and_flagged(monkeypatch) -> None:
+    _fake_backend(monkeypatch, [_sse("Long answer\n\n（回答已達單次長度上限而中斷，可以回覆「繼續」讓我接著說。）")])
+    row = llm_judge_eval.run_case(case=_case(), args=_run_args(), rubric_text="r", cache={}, api_key="k")
+    assert row["judge"] is not None
+    assert row["metrics"]["answer_status"] == "truncated" and row["metrics"]["truncated"] is True
+
+
+def test_aggregate_excludes_system_errors_and_reports_rates() -> None:
+    good = {
+        "case": {"case_id": "a", "category": "c", "learning_goal": "g"},
+        "candidate": {"answer": "ok answer"},
+        "judge": _judge_payload(),
+        "metrics": {"candidate_mean_score": 6, "baseline_mean_score": 4, "pairwise_mean_preference": 1.6},
+    }
+    truncated = {**good, "case": {**good["case"], "case_id": "b"},
+                 "candidate": {"answer": "x（回答已達單次長度上限而中斷，可以回覆「繼續」讓我接著說。）"}}
+    # An old output: the error reply was judged, and must still be excluded.
+    old_error = {**good, "case": {**good["case"], "case_id": "c"}, "candidate": {"answer": "**[API Error]** x"},
+                 "metrics": {**good["metrics"], "candidate_mean_score": 1}}
+    summary = llm_judge_eval.aggregate_results([good, truncated, old_error])
+    assert summary["cases"] == 2
+    assert summary["overall"]["candidate_mean_score"] == 6
+    system = summary["system"]
+    assert system["api_errors"] == 1 and system["valid"] == 2 and system["excluded_case_ids"] == ["c"]
+    assert system["candidate_truncated"]["count"] == 1 and system["candidate_truncated"]["n"] == 2
+    lines = "\n".join(llm_judge_eval.render_system_report(system))
+    assert "API errors (not judged)" in lines and "still scored" in lines

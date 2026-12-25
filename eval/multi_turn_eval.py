@@ -132,6 +132,35 @@ def parse_learner_reply(text: str) -> dict[str, Any]:
 
 # --- conversation -----------------------------------------------------------
 
+def call_turn_with_retry(args: argparse.Namespace, messages: list[dict[str, str]], conversation_id: str) -> dict[str, Any]:
+    """Send one AREQA turn, retrying system errors; the reply carries ``answer_status`` and ``attempts``."""
+
+    attempts = 1 + max(0, int(getattr(args, "api_retries", 2)))
+    for attempt in range(1, attempts + 1):
+        reply = base.request_areqa(
+            base.call_areqa_turn,
+            candidate_url=args.candidate_url, messages=list(messages), conversation_id=conversation_id,
+            timeout=args.timeout, use_rag=False, max_tokens=args.max_tokens,
+            temperature=args.temperature, tutor_profile=args.tutor_profile,
+        )
+        if reply["answer_status"] != base.ANSWER_API_ERROR:
+            return {**reply, "attempts": attempt}
+        print(f"  api_error on attempt {attempt}/{attempts}", file=sys.stderr)
+        if attempt < attempts:
+            time.sleep(max(0.0, float(getattr(args, "retry_delay", 3.0))))
+    return {**reply, "attempts": attempts}
+
+
+def turn_status(turn: dict[str, Any]) -> str:
+    return base.answer_status(turn)
+
+
+def conversation_complete(transcript: list[dict[str, Any]]) -> bool:
+    """A conversation that hit an unrecovered system error is incomplete and is not scored."""
+
+    return bool(transcript) and all(turn_status(t) != base.ANSWER_API_ERROR for t in transcript)
+
+
 def run_conversation(case: base.EvalCase, args: argparse.Namespace, api_key: str) -> list[dict[str, Any]]:
     """Play one conversation; each turn records the learner message, AREQA answer and decision labels."""
 
@@ -148,17 +177,17 @@ def run_conversation(case: base.EvalCase, args: argparse.Namespace, api_key: str
     for turn_index in range(1, max_turns + 1):
         history.append({"role": "user", "content": user_message})
         conversation_id = f"{base_conversation}-t{turn_index}" if args.ablate_history else base_conversation
-        reply = base.call_areqa_turn(
-            candidate_url=args.candidate_url, messages=list(history), conversation_id=conversation_id,
-            timeout=args.timeout, use_rag=False, max_tokens=args.max_tokens,
-            temperature=args.temperature, tutor_profile=args.tutor_profile,
-        )
-        history.append({"role": "assistant", "content": reply["answer"]})
+        reply = call_turn_with_retry(args, history, conversation_id)
         transcript.append({
             "turn": turn_index, "kind": kind, "user": user_message, "answer": reply["answer"],
             "decision": reply["decision"], "learner_status": learner_state["status"],
             "learner_frustration": learner_state["frustration"],
+            "answer_status": reply["answer_status"], "attempts": reply["attempts"],
         })
+        if reply["answer_status"] == base.ANSWER_API_ERROR:
+            # Stop: a learner reply to an error message would not be a tutoring conversation.
+            break
+        history.append({"role": "assistant", "content": reply["answer"]})
         if kind == "summary" or turn_index == max_turns:
             break
         # Trigger the self-summary when the learner reaches their goal, or before the turns run out.
@@ -223,7 +252,26 @@ def direct_output_metrics(transcript: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def system_metrics(transcript: list[dict[str, Any]]) -> dict[str, Any]:
+    statuses = [turn_status(t) for t in transcript]
+    failed = next((t["turn"] for t, s in zip(transcript, statuses) if s == base.ANSWER_API_ERROR), None)
+    return {
+        "complete": conversation_complete(transcript),
+        "turns_attempted": len(transcript),
+        "valid_turns": sum(s != base.ANSWER_API_ERROR for s in statuses),
+        "api_error_turns": statuses.count(base.ANSWER_API_ERROR),
+        "failed_turn": failed,
+        "truncated_turns": statuses.count(base.ANSWER_TRUNCATED),
+        "retried_turns": sum((t.get("attempts") or 1) > 1 for t in transcript),
+        "retry_recovered": sum((t.get("attempts") or 1) > 1 and s != base.ANSWER_API_ERROR
+                               for t, s in zip(transcript, statuses)),
+    }
+
+
 def objective_metrics(transcript: list[dict[str, Any]], spec: dict[str, Any]) -> dict[str, Any]:
+    system = system_metrics(transcript)
+    # System-error turns are not teaching: they never enter teaching metrics.
+    transcript = [t for t in transcript if turn_status(t) != base.ANSWER_API_ERROR]
     teaching_turns = [t for t in transcript if t["decision"] and t["kind"] not in {"summary_request"}]
     actions = [t["decision"]["pedagogical_action"] for t in teaching_turns]
     diagnoses = [t["decision"]["learner_diagnosis"] for t in teaching_turns]
@@ -240,6 +288,7 @@ def objective_metrics(transcript: list[dict[str, Any]], spec: dict[str, Any]) ->
         "fallback_turns": sum(base.is_fallback_decision(t["decision"]) for t in teaching_turns),
         "teaching_turns": len(teaching_turns),
         "direct_output": direct_output_metrics(transcript),
+        "system": system,
     }
     request = next((t for t in transcript if t["kind"] == "summary_request"), None)
     if request:
@@ -395,11 +444,55 @@ def judge_conversation(case, transcript, args, rubric_text, cache, api_key, mode
 
 # --- aggregation -------------------------------------------------------------
 
+def row_complete(row: dict[str, Any]) -> bool:
+    if "complete" in row:
+        return bool(row["complete"])
+    # Rows without a transcript carry no evidence of a system error.
+    return "transcript" not in row or conversation_complete(row["transcript"])
+
+
+def is_scored_row(row: dict[str, Any]) -> bool:
+    return row_complete(row) and bool(row.get("judge"))
+
+
+def valid_judge_turns(row: dict[str, Any]) -> list[dict[str, Any]]:
+    """Judge per-turn labels, minus any turn that was a system error."""
+
+    errors = {t["turn"] for t in row.get("transcript") or [] if turn_status(t) == base.ANSWER_API_ERROR}
+    return [t for t in row["judge"]["turns"] if t["turn"] not in errors]
+
+
+def mt_system_block(results: list[dict[str, Any]]) -> dict[str, Any]:
+    turns = [t for row in results for t in row.get("transcript") or []]
+    statuses = [turn_status(t) for t in turns]
+    incomplete = [
+        {"case_id": (row.get("case") or {}).get("case_id"), "failed_turn": system_metrics(row.get("transcript") or [])["failed_turn"]}
+        for row in results if not row_complete(row)
+    ]
+    return {
+        "conversations": len(results),
+        "complete": len(results) - len(incomplete),
+        "incomplete": incomplete,
+        "turns": len(turns),
+        "valid_turns": sum(s != base.ANSWER_API_ERROR for s in statuses),
+        "api_error_rate": base.rate([s == base.ANSWER_API_ERROR for s in statuses]),
+        "truncated": base.rate([s == base.ANSWER_TRUNCATED for s in statuses if s != base.ANSWER_API_ERROR]),
+        "retried_turns": sum((t.get("attempts") or 1) > 1 for t in turns),
+        "retry_recovered": sum((t.get("attempts") or 1) > 1 and s != base.ANSWER_API_ERROR for t, s in zip(turns, statuses)),
+    }
+
+
 def aggregate_mt(results: list[dict[str, Any]]) -> dict[str, Any]:
     if not results:
         return {"conversations": 0}
-    turns = [t for row in results for t in row["judge"]["turns"]]
-    all_actions = [a for row in results for a, n in row["metrics"]["action_distribution"].items() for _ in range(n)]
+    system = mt_system_block(results)
+    # Label-only metrics count every valid turn; everything the judge saw counts complete conversations only.
+    labelled = results
+    results = [row for row in results if is_scored_row(row)]
+    if not results:
+        return {"conversations": 0, "system": system}
+    turns = [t for row in results for t in valid_judge_turns(row)]
+    all_actions = [a for row in labelled for a, n in row["metrics"]["action_distribution"].items() for _ in range(n)]
     def mean_of(values):
         values = [v for v in values if v is not None]
         return round(sum(values) / len(values), 3) if values else None
@@ -416,8 +509,8 @@ def aggregate_mt(results: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "repetition_objective": {
             "pooled_action_entropy_bits": shannon_entropy(all_actions),
-            "mean_conversation_entropy_bits": mean_of([row["metrics"]["action_entropy_bits"] for row in results]),
-            "mean_consecutive_same_diagnosis": mean_of([row["metrics"]["consecutive_same_diagnosis"] for row in results]),
+            "mean_conversation_entropy_bits": mean_of([row["metrics"]["action_entropy_bits"] for row in labelled]),
+            "mean_consecutive_same_diagnosis": mean_of([row["metrics"]["consecutive_same_diagnosis"] for row in labelled]),
         },
         "frustration": {
             "judge_expressed": base.rate([row["judge"]["learner_frustration"]["expressed"] for row in results]),
@@ -436,7 +529,8 @@ def aggregate_mt(results: list[dict[str, Any]]) -> dict[str, Any]:
         },
         "decision_fallback": base.rate([
             t["decision"] and base.is_fallback_decision(t["decision"])
-            for row in results for t in row.get("transcript", []) if t.get("decision") and t["kind"] != "summary_request"
+            for row in labelled for t in row.get("transcript", [])
+            if t.get("decision") and t["kind"] != "summary_request" and turn_status(t) != base.ANSWER_API_ERROR
         ]),
         "direct_output": {
             "conversations_with_confirm": sum(row["metrics"].get("direct_output", {}).get("confirm_turns", 0) > 0 for row in results),
@@ -451,11 +545,12 @@ def aggregate_mt(results: list[dict[str, Any]]) -> dict[str, Any]:
             "judge_invite_ok": base.rate([row["judge"]["summary_invite_ok"] for row in results if "summary" in row["metrics"]]),
             "summary_diagnosis_expected": base.rate([s["summary_diagnosis_expected"] for s in summaries]),
         },
+        "system": system,
     }
 
 
 def mt_agreement_pairs(results: list[dict[str, Any]]) -> dict[str, tuple[str, list[tuple[Any, Any]]]]:
-    rows = [row for row in results if row.get("second_judge")]
+    rows = [row for row in results if row.get("second_judge") and is_scored_row(row)]
     pairs: dict[str, tuple[str, list[tuple[Any, Any]]]] = {
         d: ("score", [(r["judge"]["scores"][d]["score"], r["second_judge"]["scores"][d]["score"]) for r in rows])
         for d in MT_SCORE_DIMENSIONS
@@ -464,7 +559,7 @@ def mt_agreement_pairs(results: list[dict[str, Any]]) -> dict[str, tuple[str, li
         items = []
         for r in rows:
             second = {t["turn"]: t for t in r["second_judge"]["turns"]}
-            items.extend((t[flag], second.get(t["turn"], {}).get(flag)) for t in r["judge"]["turns"])
+            items.extend((t[flag], second.get(t["turn"], {}).get(flag)) for t in valid_judge_turns(r))
         pairs[f"turn.{flag}"] = ("bool", items)
     pairs["frustration.expressed"] = ("bool", [
         (r["judge"]["learner_frustration"]["expressed"], r["second_judge"]["learner_frustration"]["expressed"]) for r in rows
@@ -481,7 +576,8 @@ def write_mt_report(summary: dict[str, Any], output_dir: Path, args: argparse.Na
         f"- Dataset: `{args.dataset}`", f"- Conversations: `{summary.get('conversations', 0)}`",
         f"- Max turns: `{args.max_turns}`", f"- Decision-history ablation: `{args.ablate_history}`",
         f"- Per-turn learner persona reminder: `{args.persona_reminder}`",
-        f"- Mean turns: `{summary.get('mean_turns')}`", "",
+        f"- Mean turns: `{summary.get('mean_turns')}`",
+        *base.render_system_report(summary.get("system")), "",
         "## Multi-Turn Scores (judge, 1-7)", "", "| Dimension | Mean |", "|---|---:|",
         *[f"| {d} | {v} |" for d, v in summary.get("scores", {}).items()],
         "", "## Per-Turn Answer Timing (separate rates)", "",
@@ -547,6 +643,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--judge-max-tokens", type=int, default=3000)
     parser.add_argument("--temperature", type=float, default=0.2)
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument("--api-retries", type=int, default=2,
+                        help="Retries for an AREQA turn that returns a system error before the conversation stops.")
+    parser.add_argument("--retry-delay", type=float, default=3.0)
     parser.add_argument("--refresh-cache", action="store_true")
     return parser.parse_args(argv)
 
@@ -579,16 +678,27 @@ def main(argv: list[str] | None = None) -> int:
                 args.max_tokens, args.temperature, args.tutor_profile,
                 *([LEARNER_REMINDER_VERSION] if args.persona_reminder else []),
             )
-            if args.refresh_cache or conv_key not in cache:
-                cache[conv_key] = run_conversation(case, args, api_key)
+            cached = cache.get(conv_key)
+            if args.refresh_cache or not isinstance(cached, list) or not conversation_complete(cached):
+                transcript = run_conversation(case, args, api_key)
+                # Incomplete conversations are not cached, so the next run plays them again.
+                if conversation_complete(transcript):
+                    cache[conv_key] = transcript
+                else:
+                    cache.pop(conv_key, None)
                 base.save_cache(args.cache_file, cache)
-            transcript = cache[conv_key]
-            judge = judge_conversation(case, transcript, args, rubric_text, cache, api_key, args.judge_model)
+            else:
+                transcript = cached
+            complete = conversation_complete(transcript)
+            if not complete:
+                print(f"  incomplete: system error at turn {system_metrics(transcript)['failed_turn']}; not judged",
+                      file=sys.stderr)
+            judge = judge_conversation(case, transcript, args, rubric_text, cache, api_key, args.judge_model) if complete else None
             second = None
-            if args.second_judge_model and base.in_agreement_sample(case.case_id, args.agreement_sample):
+            if complete and args.second_judge_model and base.in_agreement_sample(case.case_id, args.agreement_sample):
                 second = judge_conversation(case, transcript, args, rubric_text, cache, api_key, args.second_judge_model)
             row = {
-                "case": base.case_to_public_dict(case), "ablate_history": args.ablate_history,
+                "case": base.case_to_public_dict(case), "ablate_history": args.ablate_history, "complete": complete,
                 "transcript": transcript, "judge": judge, "second_judge": second,
                 "metrics": objective_metrics(transcript, case.multi_turn or {}),
                 "elapsed_seconds": round(time.monotonic() - started, 3),
