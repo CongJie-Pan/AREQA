@@ -188,6 +188,9 @@ def test_context_prompt_asks_who_should_do_the_step():
     prompt = damr.build_context_prompt([], "問題")
     assert damr.DAMR_PROMPT_VERSION in prompt
     assert "這一步該由誰完成" in prompt and "要求代寫" in prompt and "正在發展自己的論點" not in prompt
+    # Weighting one supported reading above others is not a flaw (v2.1), in both judge stages.
+    rubric = damr.judge_rubric(damr.DEFAULT_RUBRIC.read_text(encoding="utf-8"))
+    assert all("學生認為某個詮釋最重要，並提出文本依據時" in text for text in (prompt, rubric))
 
 
 # --- blinding ----------------------------------------------------------------
