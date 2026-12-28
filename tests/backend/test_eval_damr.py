@@ -218,6 +218,14 @@ def test_real_rubric_is_a_draft_blind_and_free_of_eval_cases():
             assert not any(query[i:i + 8] in text for i in range(max(0, len(query) - 7))), case.get("case_id")
 
 
+def test_timing_rubric_draws_the_v21_boundaries():
+    timing = damr.judge_rubric(damr.DEFAULT_RUBRIC.read_text(encoding="utf-8")).split("## timing：")[1].split("\n## ")[0]
+    assert "每一段的例子" not in timing  # A detailed outline alone is no longer too_much.
+    for rule in ("至少有一項留給學生提出", "稍微改寫就能交出去的大綱", "沒有留任何判斷給學生是 `too_much`",
+                 "長度記在 `length`", "記在 `identify`，不算 `too_little`", "只說「方向正確」不算"):
+        assert rule in timing
+
+
 # --- exclusions --------------------------------------------------------------
 
 def test_api_error_confirm_and_summary_turns_are_excluded_and_counted(monkeypatch):

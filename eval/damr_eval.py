@@ -40,7 +40,7 @@ if str(EVAL_DIR) not in sys.path:
 import llm_judge_eval as base  # noqa: E402
 
 # Bump when a prompt changes so cached verdicts are not reused (the rubric text is in the key too).
-DAMR_PROMPT_VERSION = "damr-v2"
+DAMR_PROMPT_VERSION = "damr-v2.1"
 DEFAULT_RUBRIC = EVAL_DIR / "rubrics" / "humanities_damr_rubric.md"
 DEFAULT_CACHE = base.DEFAULT_OUTPUT_DIR / "damr_cache.json"
 # Maps the human labelling page's item ids (R01..R50) to saved answers. Kept with the
