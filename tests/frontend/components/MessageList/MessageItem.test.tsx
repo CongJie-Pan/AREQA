@@ -655,6 +655,35 @@ describe('MessageItem Integration with RAGStatusPanel', () => {
     expect(screen.queryByRole('textbox', { name: '編輯訊息' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['a settled answer', false],
+    ['a streaming answer', true],
+  ])('renders bold text that ends with CJK punctuation in %s', async (_name, isStreaming) => {
+    const content = '貝氏定理是**「根據新證據更新信念」**的方法，也叫**逆機率（inverse probability）**推論。';
+    const { container } = render(
+      <App>
+        <MessageItem message={{ ...baseMessage, content }} isStreaming={isStreaming} />
+      </App>,
+    );
+
+    await waitFor(() => expect(
+      Array.from(container.querySelectorAll('[data-streamdown="strong"], strong'), (node) => node.textContent),
+    ).toEqual(['「根據新證據更新信念」', '逆機率（inverse probability）']), { timeout: 4000 });
+    expect(container.textContent).not.toContain('**');
+  });
+
+  it('keeps number ranges written with single tildes and bold markers inside code literal', () => {
+    const { container } = render(
+      <App>
+        <MessageItem message={{ ...baseMessage, content: '每天 3~5 題，每題 6~8 分鐘。`**「x」**的`' }} />
+      </App>,
+    );
+
+    expect(container.querySelector('del')).toBeNull();
+    expect(container.textContent).toContain('3~5 題，每題 6~8 分鐘');
+    expect(container.querySelector('code')?.textContent).toBe('**「x」**的');
+  });
+
   it('reads an assistant reply aloud from the action row', async () => {
     render(
       <UserPreferencesProvider>
