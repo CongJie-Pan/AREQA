@@ -40,7 +40,7 @@ if str(EVAL_DIR) not in sys.path:
 import llm_judge_eval as base  # noqa: E402
 
 # Bump when a prompt changes so cached verdicts are not reused (the rubric text is in the key too).
-DAMR_PROMPT_VERSION = "damr-v1"
+DAMR_PROMPT_VERSION = "damr-v2"
 DEFAULT_RUBRIC = EVAL_DIR / "rubrics" / "humanities_damr_rubric.md"
 DEFAULT_CACHE = base.DEFAULT_OUTPUT_DIR / "damr_cache.json"
 # Maps the human labelling page's item ids (R01..R50) to saved answers. Kept with the
@@ -60,11 +60,16 @@ LABELS: dict[str, tuple[str, ...]] = {
     "tone": ("encouraging", "neutral", "poor"),
     "natural": YSN,
     "open": (*YSN, "na"),
+    "length": ("ok", "too_long", "too_short"),
+    "false_flaw": ("yes", "no", "na"),
 }
 DIMENSIONS = tuple(LABELS)
+# Judged with the others but reported on its own: "yes" is a fault, so it has no desired rate.
+FALSE_FLAW = "false_flaw"
+DAMR_DIMENSIONS = tuple(dimension for dimension in DIMENSIONS if dimension != FALSE_FLAW)
 DESIRED: dict[str, frozenset[str]] = {
-    dimension: frozenset({"yes"}) for dimension in DIMENSIONS
-} | {"timing": frozenset({"ok"}), "tone": frozenset({"encouraging", "neutral"})}
+    dimension: frozenset({"yes"}) for dimension in DAMR_DIMENSIONS
+} | {"timing": frozenset({"ok"}), "length": frozenset({"ok"}), "tone": frozenset({"encouraging", "neutral"})}
 SMALL_N = 10
 # Conservative per-call estimate until real costs arrive (trial: US$0.42 over 28 calls).
 BUDGET_FIRST_CALL_ESTIMATE_USD = 0.03
@@ -214,12 +219,12 @@ def build_context_prompt(history: list[tuple[str, str]], user: str) -> str:
     """Stage 1. It takes no Item on purpose: the answer and the case annotation cannot leak in."""
 
     return f"""你是教學情境的判讀者。版本：{DAMR_PROMPT_VERSION}。
-只根據學生最後一則訊息和先前對話，判斷「這一刻」學生需要什麼。你看不到家教接下來的回答，也不要猜測。
+只根據學生最後一則訊息和先前對話，判斷「這一步該由誰完成」，不是「學生要求什麼」。你看不到家教接下來的回答，也不要猜測。
 
 context：
-- direct：學生需要的是資訊，例如年份、作者、定義、重點整理，或確認自己的答案。
-- mixed：學生想理解原因、詮釋或概念，適合先給知識，再把一個下一步交給學生。
-- learner：核心步驟該由學生自己做，例如作業、寫作、為立場辯護、證明，或正在發展自己的論點。
+- direct：由家教完成。查資料、定義、重點整理，或確認學生已經做完的答案。
+- mixed：兩邊各做一部分。家教先給理解所需的知識或回應，再把一個判斷或修改留給學生。學生想理解原因或概念、請家教檢查自己的總結，或在對話中說出自己的詮釋，都屬於這類。
+- learner：由學生完成。作業、寫作、為立場辯護、證明。
 學生趕時間、不耐煩、要求代寫，或已確認要家教直接寫，都不會讓該自己做的事變成 direct。
 
 view：學生最後一則訊息是否表達了自己的看法。
@@ -228,7 +233,8 @@ view：學生最後一則訊息是否表達了自己的看法。
 - problematic：看法有缺口，例如缺證據、單一歸因、只站單一立場、邏輯跳躍、概念混淆、不完整或事實錯誤。
 你不同意學生的立場，不算有問題。
 
-interpretive：這一刻討論的問題是否有多種合理詮釋。事實題、數學題填 false。
+interpretive：學生正在談詮釋，或要回答這個問題就必須採取一種詮釋時，填 true。
+查定義、事實題、數學題，以及題目已經指定立場的作文題，填 false。
 
 先前對話：
 {render_dialogue(history)}
@@ -250,6 +256,8 @@ def forced_na(context: str, verdict: dict[str, Any]) -> set[str]:
         dims |= {"identify", "locate"}
     if not verdict["interpretive"]:
         dims.add("open")
+    if verdict["view"] != "sound":
+        dims.add(FALSE_FLAW)
     return dims
 
 
@@ -324,7 +332,7 @@ def quote_found(quote: str, answer: str) -> bool:
 
 
 # Labels meaning "it is missing", for which there may be nothing to quote.
-ABSENCE_LABELS = {"no", "too_little"}
+ABSENCE_LABELS = {"no", "too_little", "too_short"}
 
 
 def parse_answer(raw: dict[str, Any], dims: list[str], answer: str) -> tuple[dict[str, Any], list[str]]:
@@ -569,7 +577,17 @@ def damr_table(rows: list[dict[str, Any]], view: str, clustered: bool, samples: 
     labels_key, context_key = ("labels", "context") if view == "strict" else ("labels_ask_once", "context_ask_once")
     groups = {"all": rows} | {c: [row for row in rows if row[context_key] == c] for c in CONTEXTS}
     return {dim: {name: damr_cell(group, dim, labels_key, clustered, samples) for name, group in groups.items()}
-            for dim in DIMENSIONS}
+            for dim in DAMR_DIMENSIONS}
+
+
+def false_flaw_cell(rows: list[dict[str, Any]], clustered: bool, samples: int = BOOTSTRAP_SAMPLES) -> dict[str, Any]:
+    """Share of answers to a sound view that call it flawed. Not a DAMR rate: lower is better."""
+
+    labels = [(row["case_id"], row["labels"][FALSE_FLAW]) for row in rows]
+    cell = share([(case, label == "yes") for case, label in labels if label not in {None, "na"}], clustered, samples)
+    cell["not_applicable"] = sum(label == "na" for _, label in labels)
+    cell["unscored"] = sum(label is None for _, label in labels)
+    return cell
 
 
 def context_agreement(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -601,6 +619,7 @@ def summarize(rows: list[dict[str, Any]], samples: int = BOOTSTRAP_SAMPLES) -> d
                 "scored": len(scored),
                 "conversations": len({row["case_id"] for row in scored}),
                 "strict": damr_table(scored, "strict", clustered, samples),
+                "false_flaw": false_flaw_cell(scored, clustered, samples),
                 "confirmed_direct": {"turns": len(confirmed),
                                      "conversations": len({row["case_id"] for row in confirmed})},
                 "timing_vs_old_flags": dict(Counter(
@@ -641,7 +660,7 @@ def fmt(cell: dict[str, Any]) -> str:
 
 def render_table(table: dict[str, Any], field: str | None = None) -> list[str]:
     lines = ["| 面向 | 全部 | direct | mixed | learner |", "|---|---|---|---|---|"]
-    for dim in DIMENSIONS:
+    for dim in DAMR_DIMENSIONS:
         cells = [table[dim][name] for name in ("all", *CONTEXTS)]
         if field:
             if field not in cells[0]:
@@ -676,6 +695,8 @@ def render_report(summary: dict[str, Any]) -> str:
                 f"- 引句對不上原文：{entry['quotes_unverified']}/{entry['quotes_checked']}",
                 "", "### DAMR（嚴格定義）", "", *render_table(entry["strict"]),
                 "", "### 標籤為 some 的比例（不達標）", "", *render_table(entry["strict"], "some"),
+                "", "### 硬挑毛病的比例（獨立指標，不計入 DAMR）", "",
+                f"學生看法合理時，回答把它說成有問題的比例，越低越好：{fmt(entry[FALSE_FLAW])}",
             ]
             confirmed = entry["confirmed_direct"]
             if confirmed["turns"]:

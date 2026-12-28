@@ -231,7 +231,12 @@ PYTHONPATH=backend python eval/damr_eval.py eval/outputs/2026-12-21/140548_singl
 - **Which context counts.** Single-turn follows the case's `answer_timing`, multi-turn the
   per-turn judgment. Agreement with `answer_timing` is reported once per single-turn case.
 - **Not applicable** is set by code before the answer is seen: `guidance`/`action` when `direct`,
-  `identify`/`locate` without a problematic view, `open` when the question is not interpretive.
+  `identify`/`locate` without a problematic view, `open` when the question is not interpretive,
+  `false_flaw` unless the learner's view is sound.
+- **`timing` and `length` are separate** (since `damr-v2`): `timing` asks only whether the answer did
+  the learner's work; `length` (`ok | too_long | too_short`) asks whether the learner can read it now.
+- **`false_flaw`** (`yes | no`) marks an answer that calls a sound view flawed. It has its own rate,
+  lower is better, and never enters DAMR.
 - **DAMR** = desired labels / applicable labels, per dimension and context, never as one total.
   `some` is not desired and is listed separately. Single-turn CIs are Wilson; multi-turn CIs
   bootstrap whole conversations. † marks n < 10; ‡ marks a bootstrap with no variation.
