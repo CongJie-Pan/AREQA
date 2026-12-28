@@ -39,7 +39,8 @@ describe('message-wide streaming cascade', () => {
     expect(container.querySelector('[data-sd-animate]')).toBe(firstSpan);
     await advance(1000);
     expect(container.textContent).toContain('最後一段');
-    expect(container.querySelector('[data-sd-animate]')).toBe(firstSpan);
+    // Once drained, the settled renderer drops the animation spans.
+    expect(container.querySelector('[data-sd-animate]')).toBeNull();
   });
 
   it('waits for the shared text cursor before revealing a future image slot', async () => {

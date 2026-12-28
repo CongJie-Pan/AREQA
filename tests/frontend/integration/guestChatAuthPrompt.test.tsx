@@ -1,7 +1,9 @@
+import 'fake-indexeddb/auto';
 import React from 'react';
 import { App } from 'antd';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TraditionalChinese } from '../utils/traditionalChinese';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatContainer } from '@/components/ChatContainer';
 import { initializeChatService } from '@/services/chat';
 import { syncService } from '@/services/syncService';
@@ -23,6 +25,7 @@ const conversationState = {
   conversations: [],
   clearActiveConversation: vi.fn(),
   clearState: vi.fn(),
+  updateConversation: vi.fn(),
   setQuotedText: vi.fn(),
 };
 
@@ -119,6 +122,8 @@ vi.mock('@supabase/auth-ui-react', () => ({ Auth: () => <div data-testid="supaba
 vi.mock('@supabase/auth-ui-shared', () => ({ ThemeSupa: {} }));
 
 describe('Guest chat authentication prompt flow', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   beforeEach(() => {
     currentSession = null;
     authStateCallback = null;
@@ -134,13 +139,13 @@ describe('Guest chat authentication prompt flow', () => {
       <App>
         <ChatContainer />
       </App>,
+      { wrapper: TraditionalChinese },
     );
   }
 
-  // No preferences provider here, so the interface uses the default English copy.
   it('asks AREQA in an empty conversation and switches to reply once it has messages', () => {
     const { rerender } = renderChat();
-    expect(screen.getByRole('button', { name: '送出問題' })).toHaveAttribute('data-placeholder', 'Ask AREQA');
+    expect(screen.getByRole('button', { name: '送出問題' })).toHaveAttribute('data-placeholder', '問問 AREQA');
 
     chatState.messages = [{ id: 'message-1', role: 'user', content: 'question' } as never];
     rerender(
@@ -148,26 +153,28 @@ describe('Guest chat authentication prompt flow', () => {
         <ChatContainer />
       </App>,
     );
-    expect(screen.getByRole('button', { name: '送出問題' })).toHaveAttribute('data-placeholder', 'Reply');
+    expect(screen.getByRole('button', { name: '送出問題' })).toHaveAttribute('data-placeholder', '回覆');
   });
 
   it('opens and closes the mobile sidebar from the floating menu controls', async () => {
+    const matchMedia = window.matchMedia;
+    vi.stubGlobal('matchMedia', (query: string) => ({ ...matchMedia(query), matches: query.includes('max-width: 768px') }));
     const { container } = renderChat();
 
     const sidebar = container.querySelector('.areqa-chat-sidebar');
-    expect(sidebar).not.toHaveClass('sidebarOpen');
+    expect(sidebar).toHaveAttribute('data-mobile-open', 'false');
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '打開選單' }));
     });
-    expect(sidebar).toHaveClass('sidebarOpen');
-    expect(container.querySelector('.sidebarOverlay')).toBeInTheDocument();
+    expect(sidebar).toHaveAttribute('data-mobile-open', 'true');
+    expect(container.querySelector('.areqa-chat-sidebar-overlay')).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(container.querySelector('.sidebarOverlay') as HTMLElement);
+      fireEvent.click(container.querySelector('.areqa-chat-sidebar-overlay') as HTMLElement);
     });
-    expect(sidebar).not.toHaveClass('sidebarOpen');
-    expect(container.querySelector('.sidebarOverlay')).not.toBeInTheDocument();
+    expect(sidebar).toHaveAttribute('data-mobile-open', 'false');
+    expect(container.querySelector('.areqa-chat-sidebar-overlay')).not.toBeInTheDocument();
   });
 
   it('shows the prompt after each completed guest answer until dismissed', async () => {
@@ -275,6 +282,8 @@ describe('Guest chat authentication prompt flow', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: /分享/ })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /分享/ }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '複製連結' }));
 
     expect(await screen.findByText('分享連結已建立：')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: `${window.location.origin}/share/${shareToken}` }))

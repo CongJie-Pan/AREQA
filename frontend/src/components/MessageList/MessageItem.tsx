@@ -11,6 +11,7 @@ import ReactMarkdown, { Components } from 'react-markdown';
 import { useVoiceReveal } from './useVoiceReveal';
 import { useStreamingReveal } from './useStreamingReveal';
 import { useStreamingTailFade } from './useStreamingTailFade';
+import { createCjkPlugin } from '@streamdown/cjk';
 import { Streamdown, createAnimatePlugin, defaultRehypePlugins, type Components as StreamdownComponents } from 'streamdown';
 import { createMathPlugin } from '@streamdown/math';
 import remarkGfm from 'remark-gfm';
@@ -63,6 +64,9 @@ const LEGACY_IMAGE_COMPLETION_TEXT = new Set([
 ]);
 const STREAMDOWN_MATH_PLUGIN = createMathPlugin({ singleDollarTextMath: true });
 const STREAMDOWN_PLUGINS = {
+  // CommonMark rejects closing ** between CJK punctuation and a CJK character.
+  // Single tildes stay literal because learners write ranges such as 3~5.
+  cjk: createCjkPlugin({ singleTilde: false }),
   math: {
     ...STREAMDOWN_MATH_PLUGIN,
     // KaTeX must run first so the source plugin can read its MathML annotation.

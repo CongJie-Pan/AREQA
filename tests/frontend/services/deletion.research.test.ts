@@ -25,8 +25,10 @@ vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: (table: string) => ({
       select: () => ({
-        eq: async () => {
-          const snapshot = table === 'messages' ? [...cloud.rows] : [];
+        eq() { return this; },
+        order() { return this; },
+        range: async (from: number, to: number) => {
+          const snapshot = table === 'messages' ? cloud.rows.slice(from, to + 1) : [];
           if (table === 'messages') await cloud.beforeMessageRead?.();
           return { data: snapshot, error: null };
         },

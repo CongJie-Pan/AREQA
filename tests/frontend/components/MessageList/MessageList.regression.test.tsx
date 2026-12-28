@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, render, fireEvent, screen } from '@testing-library/react';
+import { TraditionalChinese } from '../../utils/traditionalChinese';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MessageList } from '../../../../frontend/src/components/MessageList';
 import { useChatStore } from '../../../../frontend/src/store/chat';
@@ -115,7 +116,7 @@ describe('MessageList Scroll Behavior Regression', () => {
       return typeof selector === 'function' ? selector(state) : state;
     });
 
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
     const logo = screen.getByAltText('AREQA Logo');
 
     expect(logo).toHaveAttribute('src', expect.stringContaining('areqa_icon_v4_circle.png'));
@@ -146,7 +147,7 @@ describe('MessageList Scroll Behavior Regression', () => {
       return typeof selector === 'function' ? selector(state) : state;
     });
 
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
 
     expect(container.querySelector('.areqa-message-list-non-empty')).toBeInTheDocument();
     expect(container.querySelector('.areqa-message-list-empty')).not.toBeInTheDocument();
@@ -172,14 +173,14 @@ describe('MessageList Scroll Behavior Regression', () => {
       return typeof selector === 'function' ? selector(state) : state;
     });
 
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
 
     expect(container.querySelector('.areqa-message-list-empty')).toBeInTheDocument();
     expect(screen.getByAltText('AREQA Logo')).toBeInTheDocument();
   });
 
   it('reserves mobile top space for fixed chat action controls when messages exist', () => {
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
 
     expect(container.querySelector('.container')).toHaveClass('nonEmpty');
     expect(container.querySelector('.areqa-message-list-non-empty')).toBeInTheDocument();
@@ -212,7 +213,7 @@ describe('MessageList Scroll Behavior Regression', () => {
       return typeof selector === 'function' ? selector(state) : state;
     });
 
-    render(<MessageList />);
+    render(<MessageList />, { wrapper: TraditionalChinese });
 
     const firstLine = '嗨! 我是 AREQA👋，你最好的學習夥伴。😊🌸';
     const secondLine = '今天想學什麼呢？🤔';
@@ -234,7 +235,7 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('should scroll to bottom when new messages arrive and user is at bottom', async () => {
-    const { rerender } = render(<MessageList />);
+    const { rerender } = render(<MessageList />, { wrapper: TraditionalChinese });
     
     // Clear initial render scrolls
     mockScrollTo.mockClear();
@@ -266,7 +267,7 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('should pause auto-scroll when user manually scrolls up', async () => {
-    const { container, rerender } = render(<MessageList />);
+    const { container, rerender } = render(<MessageList />, { wrapper: TraditionalChinese });
     const scrollContainer = container.querySelector('.container') as HTMLDivElement;
     
     // Mock scroll dimensions to simulate "NOT at bottom"
@@ -303,7 +304,7 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('should not snap back during streaming after a small manual drag near the bottom', async () => {
-    const { container, rerender } = render(<MessageList />);
+    const { container, rerender } = render(<MessageList />, { wrapper: TraditionalChinese });
     const scrollContainer = container.querySelector('.container') as HTMLDivElement;
 
     // distance=20 is near enough that the previous auto-scroll heuristic
@@ -336,7 +337,7 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('should pause auto-scroll as soon as the user starts wheel scrolling during streaming', async () => {
-    const { container, rerender } = render(<MessageList />);
+    const { container, rerender } = render(<MessageList />, { wrapper: TraditionalChinese });
     const scrollContainer = container.querySelector('.container') as HTMLDivElement;
 
     Object.defineProperty(scrollContainer, 'scrollHeight', { value: 1000, configurable: true });
@@ -367,7 +368,7 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('keeps the scroll-to-bottom button visible when the first scroll event still reports bottom', () => {
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
     const scrollContainer = container.querySelector('.container') as HTMLDivElement;
 
     Object.defineProperty(scrollContainer, 'scrollHeight', { value: 1000, configurable: true });
@@ -381,7 +382,7 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('shows an overlay scroll-to-bottom button after the user scrolls up', async () => {
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
     const scrollContainer = container.querySelector('.container') as HTMLDivElement;
 
     Object.defineProperty(scrollContainer, 'scrollHeight', { value: 1000, configurable: true });
@@ -405,13 +406,13 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('reserves non-live bottom space so the scroll button remains above the composer', () => {
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
 
     expect(container.querySelector('.areqa-message-scroll-spacer')).toHaveClass('scrollButtonSpacer');
   });
 
   it('keeps the larger live voice spacer when live voice is active', () => {
-    const { container } = render(<MessageList liveVoice />);
+    const { container } = render(<MessageList liveVoice />, { wrapper: TraditionalChinese });
 
     expect(container.querySelector('.areqa-message-scroll-spacer')).not.toBeInTheDocument();
     expect(container.querySelector('.scrollButtonSpacer')).not.toBeInTheDocument();
@@ -445,7 +446,7 @@ describe('MessageList Scroll Behavior Regression', () => {
 
     requestSourceMessageFocus('conversation-1', 'message-source');
 
-    const { container } = render(<MessageList />);
+    const { container } = render(<MessageList />, { wrapper: TraditionalChinese });
     const scrollContainer = container.querySelector('.container') as HTMLDivElement;
     Object.defineProperty(scrollContainer, 'scrollHeight', { value: 1400, configurable: true });
     Object.defineProperty(scrollContainer, 'scrollTop', { value: 200, configurable: true });
@@ -461,7 +462,7 @@ describe('MessageList Scroll Behavior Regression', () => {
   });
 
   it('should resume auto-scroll when user scrolls back to the bottom', async () => {
-    const { container, rerender } = render(<MessageList />);
+    const { container, rerender } = render(<MessageList />, { wrapper: TraditionalChinese });
     const scrollContainer = container.querySelector('.container') as HTMLDivElement;
     
     // 1. First scroll up

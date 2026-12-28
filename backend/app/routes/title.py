@@ -155,7 +155,9 @@ async def generate_title_endpoint(request: Request, title_req: TitleRequest):
 
         from services.conversation.language import resolve_answer_language
 
-        title_language = resolve_answer_language("zh-TW", first_user_message_content(title_req.messages))
+        title_language = resolve_answer_language(
+            "zh-TW", first_user_message_content(title_req.messages), prefer_query_language=True,
+        )
         system_prompt = build_title_system_prompt(title_language)
 
         full_messages = build_title_messages(title_req.messages, system_prompt)

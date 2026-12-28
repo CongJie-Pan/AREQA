@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ const { chatState, conversationState, liveTutorState } = vi.hoisted(() => ({
   },
   conversationState: {
     activeConversationId: 'c1' as string | null,
+    conversations: [],
     isMessageHandoffLoading: false,
     clearState: vi.fn(),
     clearActiveConversation: vi.fn(),
@@ -183,6 +185,7 @@ vi.mock('@/utils/logger', () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
+    warn: vi.fn(),
     error: vi.fn(),
   },
 }));
