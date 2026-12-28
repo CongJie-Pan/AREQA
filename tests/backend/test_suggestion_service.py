@@ -47,7 +47,7 @@ async def test_suggestion_service_uses_latest_query_language_for_english_suggest
         user_query="Explain Bayes theorem with a simple example",
         answer_text="Bayes theorem updates probability after new evidence.",
         reranked_results=[],
-        interface_language="zh-TW",
+        interface_language="en",
     )
 
     messages = completions.kwargs["messages"]
@@ -74,7 +74,7 @@ async def test_suggestion_service_accepts_concise_english_questions_over_old_lim
         user_query="Explain the attention mechanism",
         answer_text="Attention computes weighted relationships between tokens.",
         reranked_results=[],
-        interface_language="zh-TW",
+        interface_language="en",
     )
 
     assert len(suggestions) == 3

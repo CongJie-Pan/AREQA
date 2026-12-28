@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TraditionalChinese } from '../utils/traditionalChinese';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatInput } from '@/components/ChatInput';
@@ -66,7 +67,7 @@ describe('explicit web search chat flow', () => {
   });
 
   it('sends web search only after the globe button is enabled', async () => {
-    render(<ChatInput onSend={sendThroughStream} />);
+    render(<ChatInput onSend={sendThroughStream} />, { wrapper: TraditionalChinese });
 
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '今天最新新聞' } });
     fireEvent.click(screen.getByLabelText('發送訊息'));

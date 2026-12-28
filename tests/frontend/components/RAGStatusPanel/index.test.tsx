@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import { TraditionalChinese } from '../../utils/traditionalChinese';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RAGStatusPanel } from '../../../../frontend/src/components/RAGStatusPanel';
 import type { RAGInfo } from '../../../../frontend/src/components/RAGStatusPanel';
@@ -67,6 +68,7 @@ describe('RAGStatusPanel', () => {
           sources: mockSources,
         }}
       />,
+      { wrapper: TraditionalChinese },
     );
 
     const status = screen.getByRole('status');
