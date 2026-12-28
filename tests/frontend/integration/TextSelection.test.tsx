@@ -1,5 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { TraditionalChinese } from '../utils/traditionalChinese';
+import { App } from 'antd';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ChatContainer } from '@/components/ChatContainer';
 import { useChatStore } from '@/store/chat';
@@ -49,7 +51,7 @@ describe('Text Selection Integration', () => {
   });
 
   it('should flow from selection to quoting in input', async () => {
-    render(<ChatContainer />);
+    render(<App><ChatContainer /></App>, { wrapper: TraditionalChinese });
 
     // 1. Simulate selection
     (window as any).triggerSelection('紅樓夢', { top: 100, left: 100, width: 50, height: 20 });
@@ -81,7 +83,7 @@ describe('Text Selection Integration', () => {
   });
 
   it('should flow from selection to explain automatically', async () => {
-    render(<ChatContainer />);
+    render(<App><ChatContainer /></App>, { wrapper: TraditionalChinese });
 
     // 1. Simulate selection
     (window as any).triggerSelection('林黛玉', { top: 100, left: 100, width: 50, height: 20 });

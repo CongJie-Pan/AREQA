@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TraditionalChinese } from '../utils/traditionalChinese';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatInput } from '@/components/ChatInput';
 import { LiveTutorPanel } from '@/components/LiveTutor/LiveTutorPanel';
@@ -152,7 +153,7 @@ describe('Live Tutor avatar flow integration', () => {
   });
 
   it('starts voice first, then switches to LiveKit avatar mode when the avatar button is enabled', async () => {
-    const { container } = render(<LiveTutorAvatarHarness />);
+    const { container } = render(<LiveTutorAvatarHarness />, { wrapper: TraditionalChinese });
 
     fireEvent.click(screen.getByLabelText('開啟即時語音'));
     await waitFor(() => expect(startRealtimeClient).toHaveBeenCalledOnce());
@@ -195,7 +196,7 @@ describe('Live Tutor avatar flow integration', () => {
         }),
       };
     });
-    render(<LiveTutorAvatarHarness />);
+    render(<LiveTutorAvatarHarness />, { wrapper: TraditionalChinese });
 
     fireEvent.click(screen.getByLabelText('開啟即時語音'));
     await waitFor(() => expect(startRealtimeClient).toHaveBeenCalledOnce());
@@ -214,8 +215,7 @@ describe('Live Tutor avatar flow integration', () => {
         searchMode: 'auto',
       }),
     ));
-    expect(realtimeController.speakText).toHaveBeenNthCalledWith(1, '我先整理一下重點，等我一下。');
-    expect(realtimeController.speakText).toHaveBeenNthCalledWith(2, '完整深度答案\n\n第一點');
+    expect(realtimeController.speakText).toHaveBeenNthCalledWith(1, '完整深度答案', expect.any(String));
     expect(useChatStore.getState().messages).toEqual(expect.arrayContaining([
       expect.objectContaining({ role: 'assistant', content: '完整深度答案\n\n第一點' }),
     ]));

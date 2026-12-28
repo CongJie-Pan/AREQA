@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { TraditionalChinese } from '../../utils/traditionalChinese';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { App } from 'antd';
 import { TextSelectionToolbar } from '@/components/TextSelectionToolbar';
@@ -72,7 +73,8 @@ describe('TextSelectionToolbar (Integration with AntD)', () => {
     return render(
       <App>
         {ui}
-      </App>
+      </App>,
+      { wrapper: TraditionalChinese },
     );
   };
 

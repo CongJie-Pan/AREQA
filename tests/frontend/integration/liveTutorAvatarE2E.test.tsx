@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TraditionalChinese } from '../utils/traditionalChinese';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatInput } from '@/components/ChatInput';
 import { LiveTutorPanel } from '@/components/LiveTutor/LiveTutorPanel';
@@ -223,7 +224,7 @@ describe('Live Tutor avatar E2E integration', () => {
   });
 
   it('renders avatar video through the real LiveKit client path without creating a second room', async () => {
-    const { container, unmount } = render(<LiveTutorAvatarHarness />);
+    const { container, unmount } = render(<LiveTutorAvatarHarness />, { wrapper: TraditionalChinese });
 
     fireEvent.click(screen.getByLabelText('開啟即時語音'));
     await waitFor(() => expect(startRealtimeClientMock).toHaveBeenCalledOnce());
@@ -246,7 +247,9 @@ describe('Live Tutor avatar E2E integration', () => {
     expect(authenticatedFetch).toHaveBeenCalledWith('/api/realtime/livekit-avatar-session', expect.objectContaining({
       method: 'POST',
     }));
-    expect(JSON.parse(String(vi.mocked(authenticatedFetch).mock.calls[0]?.[1]?.body))).toEqual(expect.objectContaining({
+    const sessionCall = vi.mocked(authenticatedFetch).mock.calls
+      .find(([url]) => url === '/api/realtime/livekit-avatar-session');
+    expect(JSON.parse(String(sessionCall?.[1]?.body))).toEqual(expect.objectContaining({
       conversation_id: 'conv_avatar',
       interface_language: 'zh-TW',
     }));

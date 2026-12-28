@@ -1,7 +1,8 @@
 import { App } from 'antd';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { TraditionalChinese } from './utils/traditionalChinese';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MessageItem } from '@/components/MessageList/MessageItem';
 import { UserPreferencesProvider } from '@/contexts/UserPreferencesContext';
@@ -24,6 +25,7 @@ function renderMessage(message: DisplayMessage) {
     <App>
       <MessageItem message={message} />
     </App>,
+    { wrapper: TraditionalChinese },
   );
 }
 
@@ -39,6 +41,8 @@ function renderMessageWithLanguage(message: DisplayMessage, language: 'zh-TW' | 
 }
 
 describe('MessageItem visual answer rendering', () => {
+  beforeEach(() => window.localStorage.clear());
+
   it('renders answer blocks in backend-provided order', () => {
     const { container } = renderMessage(
       assistantMessage([
