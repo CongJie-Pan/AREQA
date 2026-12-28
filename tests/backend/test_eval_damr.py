@@ -188,6 +188,9 @@ def test_context_prompt_asks_who_should_do_the_step():
     prompt = damr.build_context_prompt([], "問題")
     assert damr.DAMR_PROMPT_VERSION in prompt
     assert "這一步該由誰完成" in prompt and "要求代寫" in prompt and "正在發展自己的論點" not in prompt
+    # Weighting one supported reading above others is not a flaw (v2.1), in both judge stages.
+    rubric = damr.judge_rubric(damr.DEFAULT_RUBRIC.read_text(encoding="utf-8"))
+    assert all("學生認為某個詮釋最重要，並提出文本依據時" in text for text in (prompt, rubric))
 
 
 # --- blinding ----------------------------------------------------------------
@@ -216,6 +219,14 @@ def test_real_rubric_is_a_draft_blind_and_free_of_eval_cases():
         for case in base.load_jsonl(path):
             query = case.get("initial_query") or ""
             assert not any(query[i:i + 8] in text for i in range(max(0, len(query) - 7))), case.get("case_id")
+
+
+def test_timing_rubric_draws_the_v21_boundaries():
+    timing = damr.judge_rubric(damr.DEFAULT_RUBRIC.read_text(encoding="utf-8")).split("## timing：")[1].split("\n## ")[0]
+    assert "每一段的例子" not in timing  # A detailed outline alone is no longer too_much.
+    for rule in ("至少有一項留給學生提出", "稍微改寫就能交出去的大綱", "沒有留任何判斷給學生是 `too_much`",
+                 "長度記在 `length`", "記在 `identify`，不算 `too_little`", "只說「方向正確」不算"):
+        assert rule in timing
 
 
 # --- exclusions --------------------------------------------------------------

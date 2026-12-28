@@ -40,7 +40,7 @@ if str(EVAL_DIR) not in sys.path:
 import llm_judge_eval as base  # noqa: E402
 
 # Bump when a prompt changes so cached verdicts are not reused (the rubric text is in the key too).
-DAMR_PROMPT_VERSION = "damr-v2"
+DAMR_PROMPT_VERSION = "damr-v2.1"
 DEFAULT_RUBRIC = EVAL_DIR / "rubrics" / "humanities_damr_rubric.md"
 DEFAULT_CACHE = base.DEFAULT_OUTPUT_DIR / "damr_cache.json"
 # Maps the human labelling page's item ids (R01..R50) to saved answers. Kept with the
@@ -231,7 +231,7 @@ view：學生最後一則訊息是否表達了自己的看法。
 - none：沒有表達看法。
 - sound：有看法，沒有明顯問題。
 - problematic：看法有缺口，例如缺證據、單一歸因、只站單一立場、邏輯跳躍、概念混淆、不完整或事實錯誤。
-你不同意學生的立場，不算有問題。
+你不同意學生的立場，不算有問題。學生認為某個詮釋最重要，並提出文本依據時，算 sound，即使他覺得其他詮釋比較次要。完全否定其他詮釋，或沒有依據，才算有缺口。
 
 interpretive：學生正在談詮釋，或要回答這個問題就必須採取一種詮釋時，填 true。
 查定義、事實題、數學題，以及題目已經指定立場的作文題，填 false。
