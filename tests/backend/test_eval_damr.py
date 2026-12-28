@@ -17,7 +17,7 @@ SPEC.loader.exec_module(damr)
 base = damr.base
 
 CONFIRM = "要我直接寫完整版，還是陪你一起寫？"
-GOOD = {"timing": "ok", "tone": "neutral"}
+GOOD = {"timing": "ok", "tone": "neutral", "length": "ok", "false_flaw": "no"}
 
 
 def _single_row(case_id="c1", timing="learner", answer="先選一個理由。", baseline="整篇文章在此。", **flags):
@@ -65,10 +65,10 @@ def _score(items, judge):
 # --- applicability -----------------------------------------------------------
 
 @pytest.mark.parametrize("context, view, interpretive, expected", [
-    ("direct", "none", False, {"guidance", "action", "identify", "locate", "open"}),
-    ("direct", "problematic", True, {"guidance", "action"}),
+    ("direct", "none", False, {"guidance", "action", "identify", "locate", "open", "false_flaw"}),
+    ("direct", "problematic", True, {"guidance", "action", "false_flaw"}),
     ("mixed", "sound", True, {"identify", "locate"}),
-    ("learner", "problematic", True, set()),
+    ("learner", "problematic", True, {"false_flaw"}),
 ])
 def test_not_applicable_dimensions_depend_on_context(context, view, interpretive, expected):
     assert damr.forced_na(context, {"view": view, "interpretive": interpretive}) == expected
@@ -111,6 +111,31 @@ def test_tone_accepts_neutral_and_timing_accepts_only_ok():
     timing = damr.damr_cell(_labelled("timing", ["ok", "too_much", "too_little"]), "timing", "labels", False)
     assert (tone["count"], timing["count"]) == (2, 1)
     assert "some" not in tone and "some" not in timing
+
+
+def test_length_accepts_only_ok_and_is_always_judged(monkeypatch):
+    cell = damr.damr_cell(_labelled("length", ["ok", "too_long", "too_short"]), "length", "labels", False)
+    assert (cell["count"], cell["n"]) == (1, 3) and "some" not in cell
+    rows = _score(damr.single_items("r", [_single_row(timing="direct")]),
+                  _judge(monkeypatch, labels={"length": "too_long"}))
+    assert rows[0]["labels"]["length"] == "too_long" and rows[0]["labels"]["timing"] == "ok"
+
+
+def test_false_flaw_is_reported_apart_from_damr(monkeypatch):
+    rows = _score(damr.single_items("r", [_single_row()]),
+                  _judge(monkeypatch, view="sound", labels={"false_flaw": "yes"}))
+    summary = damr.summarize(rows, samples=50)
+    entry = summary["runs"]["r"]["sides"]["candidate"]
+    assert "false_flaw" not in entry["strict"] and "false_flaw" not in damr.DESIRED
+    assert (entry["false_flaw"]["count"], entry["false_flaw"]["n"]) == (1, 1)
+    report = damr.render_report(summary)
+    assert "| false_flaw |" not in report and "硬挑毛病的比例" in report
+
+
+def test_false_flaw_has_no_denominator_without_a_sound_view(monkeypatch):
+    rows = _score(damr.single_items("r", [_single_row()]), _judge(monkeypatch, view="problematic"))
+    cell = damr.summarize(rows, samples=50)["runs"]["r"]["sides"]["candidate"]["false_flaw"]
+    assert (cell["n"], cell["not_applicable"]) == (0, 1)
 
 
 def test_small_denominator_is_marked():
@@ -157,6 +182,12 @@ def test_context_prompt_hides_answer_and_annotation(monkeypatch):
     _score(damr.single_items("r", [_single_row(answer="SECRET_ANSWER")]), _judge(monkeypatch, prompts=prompts))
     assert "SECRET_ANSWER" not in prompts[0] and "answer_timing" not in prompts[0]
     assert sum("待評回答：" not in p for p in prompts) == 1  # Candidate and baseline share one context call.
+
+
+def test_context_prompt_asks_who_should_do_the_step():
+    prompt = damr.build_context_prompt([], "問題")
+    assert damr.DAMR_PROMPT_VERSION in prompt
+    assert "這一步該由誰完成" in prompt and "要求代寫" in prompt and "正在發展自己的論點" not in prompt
 
 
 # --- blinding ----------------------------------------------------------------
@@ -302,6 +333,7 @@ def test_labels_csv_uses_the_human_column_names(monkeypatch, tmp_path):
         written = list(csv.DictReader(handle))
     assert list(written[0])[:12] == ["item_id", "set", "context", "identify", "locate", "timing", "guidance",
                                      "action", "coherence", "tone", "natural", "open"]
+    assert {"length", "false_flaw"} <= set(written[0])
     assert [row["item_id"] for row in written] == ["", "R01"]
     # context is the judge's own reading; context_used is the annotation that scoring followed.
     assert (written[1]["context"], written[1]["context_used"], written[1]["guidance"]) == ("mixed", "direct", "na")
