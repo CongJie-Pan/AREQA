@@ -53,7 +53,7 @@ class ProjectContext:
     state: ProjectState
     project_id: str = ""
     name: str = ""
-    # The goal written in the create dialog ("您想達成什麼目標？").
+    # The goal written in the create dialog ("你想達成什麼目標？").
     description: str = ""
     instructions: str = ""
     use_account_memory: bool = True

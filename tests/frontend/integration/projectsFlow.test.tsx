@@ -165,8 +165,8 @@ describe('Projects flow', () => {
     fireEvent.click(screen.getByRole('button', { name: '新增專案' }));
     // The create dialog asks what you work on (name) and what you want to achieve (goal).
     const createDialog = await screen.findByRole('dialog', { name: '建立專案' });
-    fireEvent.change(within(createDialog).getByLabelText('您正在進行什麼工作？'), { target: { value: 'Diary' } });
-    fireEvent.change(within(createDialog).getByLabelText('您想達成什麼目標？'), { target: { value: '每天記錄心情' } });
+    fireEvent.change(within(createDialog).getByLabelText('你正在進行什麼工作？'), { target: { value: 'Diary' } });
+    fireEvent.change(within(createDialog).getByLabelText('你想達成什麼目標？'), { target: { value: '每天記錄心情' } });
     fireEvent.click(within(createDialog).getByRole('button', { name: '建立專案' }));
     expect(await screen.findByRole('heading', { name: 'Diary' })).toBeInTheDocument();
     const project = useProjectStore.getState().projects[0];

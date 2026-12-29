@@ -53,9 +53,24 @@ function ThemedAppProviders({ children }: ThemedAppProvidersProps) {
     <ConfigProvider
       theme={{
         algorithm: isDarkTheme ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        // Primary buttons are ink; gold stays for focus, citations and the voice button.
+        // White text on the gold was only 2.3:1.
+        components: {
+          Button: {
+            colorPrimary: isDarkTheme ? '#f0f0f0' : '#1d1c1a',
+            colorPrimaryHover: isDarkTheme ? '#ffffff' : '#3a3835',
+            colorPrimaryActive: isDarkTheme ? '#d9d9d9' : '#000000',
+            primaryColor: isDarkTheme ? '#1d1c1a' : '#ffffff',
+            primaryShadow: 'none',
+          },
+        },
         token: {
           colorPrimary: '#d8a25c',
           colorInfo: '#d8a25c',
+          // Same steps as --areqa-radius-* in globals.css.
+          borderRadius: 8,
+          borderRadiusSM: 6,
+          borderRadiusLG: 12,
           colorBgBase: isDarkTheme ? '#191919' : '#f7f4ef',
           colorBgContainer: isDarkTheme ? '#222222' : '#ffffff',
           colorBgElevated: isDarkTheme ? '#222222' : '#ffffff',

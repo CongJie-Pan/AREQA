@@ -383,9 +383,10 @@ const ADD_MENU_LABELS = {
     open: '新增',
     upload: '上傳檔案',
     uploadDescription: '從電腦上傳 PDF、圖片或文字檔',
-    createImage: 'Create Image',
+    createImage: '產生圖片',
+    cancelCreateImage: '取消產生圖片',
     createImageDescription: '把想法畫成圖',
-    englishTutor: 'English Tutor',
+    englishTutor: '英文家教',
     englishTutorDescription: '英文口說、閱讀、寫作與文學分析',
     pdfVisualRead: 'PDF圖文精讀',
     pdfVisualReadDescription: '把 PDF 每頁當圖片讀，圖表數值也看得到',
@@ -396,9 +397,10 @@ const ADD_MENU_LABELS = {
     open: '新增',
     upload: '上传文件',
     uploadDescription: '从电脑上传 PDF、图片或文本文件',
-    createImage: 'Create Image',
+    createImage: '生成图片',
+    cancelCreateImage: '取消生成图片',
     createImageDescription: '把想法画成图',
-    englishTutor: 'English Tutor',
+    englishTutor: '英语家教',
     englishTutorDescription: '英文口语、阅读、写作与文学分析',
     pdfVisualRead: 'PDF图文精读',
     pdfVisualReadDescription: '把 PDF 每页当图片读，图表数值也看得到',
@@ -410,6 +412,7 @@ const ADD_MENU_LABELS = {
     upload: 'Upload file',
     uploadDescription: 'PDFs, images or text from your computer',
     createImage: 'Create Image',
+    cancelCreateImage: 'Cancel Create Image',
     createImageDescription: 'Visualize anything',
     englishTutor: 'English Tutor',
     englishTutorDescription: 'Speaking, reading, writing, and literary analysis',
@@ -1074,7 +1077,7 @@ export function ChatInput({
                 <span className={cx('areqa-chat-input-mode-token', styles.modeToken)}>
                   <ImagePlus size={16} aria-hidden="true" />
                   <span className={styles.modeTokenLabel}>{addMenuLabels.createImage}</span>
-                  <button type="button" onClick={() => setCreateImage(false)} aria-label="Cancel Create Image"><X size={12} /></button>
+                  <button type="button" onClick={() => setCreateImage(false)} aria-label={addMenuLabels.cancelCreateImage}><X size={12} /></button>
                 </span>
               </Tooltip>
             )}

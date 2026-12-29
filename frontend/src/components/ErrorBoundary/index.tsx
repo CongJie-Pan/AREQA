@@ -98,19 +98,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               alignItems: 'center',
               gap: '8px',
               border: 'none',
-              borderRadius: '3px',
-              background: '#ff6b81',
-              color: 'white',
+              borderRadius: '8px',
+              background: '#d8a25c',
+              color: '#1d1c1a',
               cursor: 'pointer',
               fontSize: '14px',
               fontWeight: 500,
               transition: 'background 0.2s ease',
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.background = '#40a9ff';
+              e.currentTarget.style.background = '#c8924c';
             }}
             onMouseOut={(e) => {
-              e.currentTarget.style.background = '#ff6b81';
+              e.currentTarget.style.background = '#d8a25c';
             }}
             aria-label="重新載入應用程式"
           >

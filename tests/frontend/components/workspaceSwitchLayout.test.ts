@@ -16,6 +16,6 @@ describe('empty-home workspace switch layout', () => {
     expect(slot).toMatch(/position:\s*absolute;/);
     expect(slot).toMatch(/left:\s*50%;/);
     expect(slot).toMatch(/transform:\s*translateX\(-50%\);/);
-    expect(slot).toMatch(/top:\s*max\(16px, env\(safe-area-inset-top\)\);/);
+    expect(slot).toMatch(/top:\s*max\(12px, env\(safe-area-inset-top\)\);/);
   });
 });

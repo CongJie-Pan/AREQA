@@ -13,7 +13,7 @@ export const REQUEST_MODE_ATTRIBUTE = 'data-areqa-mode';
 
 const KNOWN_MODES: ReadonlySet<RequestMode> = new Set(['create_image', 'english_tutor', 'pdf_visual_read']);
 /** Token labels a manual selection puts at the start of the plain text. */
-const TOKEN_LABEL_PREFIX = /^(?:[\s ]*(?:Create Image|English Tutor|PDF圖文精讀|PDF图文精读|PDF visual read)[\s ]*)+/i;
+const TOKEN_LABEL_PREFIX = /^(?:[\s ]*(?:Create Image|產生圖片|生成图片|English Tutor|英文家教|英语家教|PDF圖文精讀|PDF图文精读|PDF visual read)[\s ]*)+/i;
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -44,6 +44,11 @@ export function readRequestModesFromClipboard(
 
   document.querySelectorAll(`[${REQUEST_MODE_ATTRIBUTE}]`).forEach((element) => element.remove());
   // Plain text keeps line breaks; fall back to the HTML text if it is missing.
-  const plain = data.getData('text/plain') || document.body.textContent || '';
+  const question = document.body.textContent || '';
+  const plain = data.getData('text/plain') || question;
+  // The copy button's plain text has no token labels, so a question that itself
+  // starts with a label (e.g. "產生圖片…") must not lose those words.
+  const compact = (text: string) => text.replace(/\s+/g, '');
+  if (compact(plain) === compact(question)) return { modes, text: plain };
   return { modes, text: plain.replace(TOKEN_LABEL_PREFIX, '') };
 }

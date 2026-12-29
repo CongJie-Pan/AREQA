@@ -26,28 +26,28 @@ const useStyles = createStyles(({ token, css }) => ({
     width: 100%;
     align-items: flex-start;
     gap: 12px;
-    padding: 14px 0;
+    padding: 10px 8px;
+    border-radius: ${token.borderRadius}px;
     border: 0;
     background: transparent;
     color: ${token.colorText};
     font: inherit;
-    font-size: 17px;
+    font-size: 15px;
     line-height: 1.55;
     text-align: left;
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: background-color 0.15s ease;
 
     & > svg {
       flex-shrink: 0;
       /* Centre the arrow on the first text line. */
-      margin-top: calc((1.55em - 18px) / 2);
+      margin-top: calc((1.55em - 16px) / 2);
       color: ${token.colorTextSecondary};
-      transition: color 0.15s ease;
     }
 
-    &:hover:not(:disabled),
-    &:hover:not(:disabled) > svg {
-      color: ${token.colorPrimary};
+    /* The text keeps its colour: gold on the light page is only 2.2:1. */
+    &:hover:not(:disabled) {
+      background: var(--areqa-account-hover);
     }
 
     &:focus-visible {
@@ -167,7 +167,7 @@ const RecommendedAction: React.FC<RecommendedActionProps> = ({ action, onSelect,
             disabled={disabled}
             data-testid="next-step-action"
           >
-            <CornerDownRight size={18} aria-hidden />
+            <CornerDownRight size={16} aria-hidden />
             <span className={styles.rowBody}>
               <span>{action.text}</span>
               <span className={styles.meta}>
@@ -235,7 +235,7 @@ export const SuggestedQuestions: React.FC<SuggestedQuestionsProps> = ({
             onClick={() => onSelect(question)}
             disabled={disabled}
           >
-            <CornerDownRight size={18} aria-hidden />
+            <CornerDownRight size={16} aria-hidden />
             <span className={styles.rowBody}>{question}</span>
           </button>
         ))}

@@ -33,7 +33,7 @@ export const useStyles = createStyles(({ css, token }) => ({
 
   floatingActions: css`
     position: absolute;
-    top: max(14px, env(safe-area-inset-top));
+    top: max(var(--areqa-top-control-inset), env(safe-area-inset-top));
     right: max(16px, env(safe-area-inset-right));
     z-index: 20;
     display: flex;
@@ -89,7 +89,7 @@ export const useStyles = createStyles(({ css, token }) => ({
       min-width: 210px;
       padding: 6px;
       border: 1px solid var(--areqa-subtle-border);
-      border-radius: 12px;
+      border-radius: var(--areqa-radius-lg);
     }
 
     .ant-dropdown-menu-item-group-title {
@@ -101,7 +101,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     .ant-dropdown-menu-item-group-list > .ant-dropdown-menu-item {
       margin: 0;
       padding: 4px 8px;
-      border-radius: 8px;
+      border-radius: var(--areqa-radius-md);
     }
   `,
 
@@ -118,22 +118,8 @@ export const useStyles = createStyles(({ css, token }) => ({
     width: 28px;
     height: 28px;
     flex: none;
-    border-radius: 7px;
+    border-radius: var(--areqa-radius-sm);
     background: color-mix(in srgb, currentColor 12%, transparent);
-  `,
-
-  markdownFormat: css`
-    color: var(--areqa-citation-color);
-  `,
-
-  pdfFormat: css`
-    color: #f2a2a5;
-    html[data-interface-theme='light'] & { color: #a63543; }
-  `,
-
-  wordFormat: css`
-    color: #a8c4f5;
-    html[data-interface-theme='light'] & { color: #315d9f; }
   `,
 
   exportExtension: css`
@@ -172,7 +158,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     }
 
     svg {
-      color: #d8a25c;
+      color: ${token.colorTextSecondary};
       flex-shrink: 0;
     }
   `,

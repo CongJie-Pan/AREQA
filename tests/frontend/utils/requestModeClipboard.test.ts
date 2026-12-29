@@ -17,6 +17,18 @@ describe('request mode clipboard', () => {
       .toEqual({ modes: ['english_tutor', 'create_image'], text: 'Check my essay' });
   });
 
+  it.each([['產生圖片', '英文家教'], ['生成图片', '英语家教']])('strips the Chinese token labels %s and %s', (image, tutor) => {
+    const html = `<div><span data-areqa-mode="english_tutor">${tutor}</span><span data-areqa-mode="create_image">${image}</span> <p>Check my essay</p></div>`;
+    expect(readRequestModesFromClipboard(clipboard({ 'text/html': html, 'text/plain': `${tutor} ${image} Check my essay` })))
+      .toEqual({ modes: ['english_tutor', 'create_image'], text: 'Check my essay' });
+  });
+
+  it('keeps a copied question that itself starts with a mode label', () => {
+    const text = '產生圖片：一隻貓\n坐在窗邊';
+    const html = requestModesClipboardHtml(['create_image'], { create_image: '產生圖片', english_tutor: '英文家教', pdf_visual_read: 'PDF圖文精讀' }, text);
+    expect(readRequestModesFromClipboard(clipboard({ 'text/html': html, 'text/plain': text }))).toEqual({ modes: ['create_image'], text });
+  });
+
   it('leaves ordinary pastes alone', () => {
     expect(readRequestModesFromClipboard(clipboard({ 'text/html': '<p>hello</p>', 'text/plain': 'hello' }))).toBeNull();
     expect(readRequestModesFromClipboard(clipboard({ 'text/plain': 'hello' }))).toBeNull();

@@ -468,7 +468,7 @@ export function ConversationList({
         {/* Action Area scrolls with the list; only the logo row stays pinned. */}
         <div className="areqa-conversation-actions">
           <button type="button" className="areqa-conversation-new-button" onClick={handleNew}>
-            <Plus size={18} />
+            <Plus size={17} aria-hidden="true" />
             <span>{t('newChat')}</span>
           </button>
           <button type="button" className="areqa-conversation-search-button" onClick={() => setSearchOpen(true)}>

@@ -34,7 +34,7 @@ const useStyles = createStyles(({ css, token }) => ({
     width: 30px;
     height: 30px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: color-mix(in srgb, var(--foreground) 75%, transparent);
     cursor: pointer;
@@ -71,8 +71,8 @@ const useStyles = createStyles(({ css, token }) => ({
     color: color-mix(in srgb, var(--foreground) 80%, transparent);
   `,
   avatar: css`
-    background: #c8467a;
-    color: #ffffff;
+    background: #d8a25c;
+    color: #1d1c1a;
     font-weight: 700;
     overflow: hidden;
 
@@ -126,7 +126,7 @@ const useStyles = createStyles(({ css, token }) => ({
     width: 100%;
     padding: 8px 10px;
     border: 1px solid var(--areqa-subtle-border);
-    border-radius: 10px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -156,7 +156,7 @@ const useStyles = createStyles(({ css, token }) => ({
     flex: none;
     padding: 4px 10px;
     border: 1px solid var(--areqa-subtle-border);
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: inherit;
     font: inherit;
@@ -180,7 +180,7 @@ const useStyles = createStyles(({ css, token }) => ({
     gap: 6px;
     padding: 7px 14px;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--areqa-radius-md);
     background: ${token.colorText};
     color: var(--background);
     font: inherit;

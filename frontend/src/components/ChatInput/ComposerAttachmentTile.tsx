@@ -24,13 +24,13 @@ const useStyles = createStyles(({ css }) => ({
     height: 112px;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-    border-radius: 12px;
+    border-radius: var(--areqa-radius-lg);
     background: color-mix(in srgb, var(--foreground) 5%, var(--areqa-chat-input-background));
 
     @media (max-width: 768px) {
       width: 88px;
       height: 88px;
-      border-radius: 10px;
+      border-radius: var(--areqa-radius-md);
     }
 
     &:hover .composer-tile-remove,
@@ -81,7 +81,7 @@ const useStyles = createStyles(({ css }) => ({
     align-items: center;
     gap: 4px;
     padding: 1px 7px;
-    border-radius: 6px;
+    border-radius: var(--areqa-radius-sm);
     background: rgba(25, 25, 25, 0.78);
     color: #e8e8e8;
     font-size: 10px;

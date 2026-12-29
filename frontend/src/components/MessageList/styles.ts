@@ -319,9 +319,9 @@ export const useStyles = createStyles(({ css, token }) => ({
     font-family: Georgia, Cambria, "Times New Roman", Times, serif;
     max-width: 100%;
     margin: 0;
-    color: var(--areqa-message-muted-text);
+    color: var(--foreground);
     font-size: 1.35rem;
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: 0;
     line-height: 1.42;
     text-align: center;
@@ -365,7 +365,7 @@ export const useStyles = createStyles(({ css, token }) => ({
   `,
 
   sourceFocusedMessage: css`
-    border-radius: 12px;
+    border-radius: var(--areqa-radius-lg);
     animation: ${sourceFocusPulse} 2.6s ease-out both;
   `,
 
@@ -444,7 +444,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     color: var(--areqa-user-bubble-color);
     align-self: flex-end;
     padding: 12px 18px;
-    border-radius: 18px;
+    border-radius: var(--areqa-radius-xl);
     border-bottom-right-radius: 4px;
     max-width: 85%;
     width: auto;
@@ -452,7 +452,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     @media (max-width: 768px) {
       max-width: 95%;
       padding: 10px 14px;
-      border-radius: 16px;
+      border-radius: var(--areqa-radius-xl);
       border-bottom-right-radius: 4px;
     }
   `,
@@ -481,7 +481,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     max-width: 320px;
     padding: 8px 12px;
     border: 1px solid color-mix(in srgb, var(--foreground) 13%, transparent);
-    border-radius: 12px;
+    border-radius: var(--areqa-radius-lg);
     background: var(--card);
     color: color-mix(in srgb, var(--foreground) 90%, transparent);
   `,
@@ -493,7 +493,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     flex: 0 0 30px;
     width: 30px;
     height: 30px;
-    border-radius: 9px;
+    border-radius: var(--areqa-radius-md);
     background: color-mix(in srgb, var(--foreground) 8%, transparent);
     color: #d8a25c;
   `,
@@ -608,7 +608,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     padding: 0;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--foreground) 13%, transparent);
-    border-radius: 12px;
+    border-radius: var(--areqa-radius-lg);
     background: var(--card);
     cursor: zoom-in;
     transition: border-color 0.15s ease, transform 0.15s ease;
@@ -661,7 +661,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     left: 6px;
     bottom: 6px;
     padding: 1px 7px;
-    border-radius: 6px;
+    border-radius: var(--areqa-radius-sm);
     background: rgba(25, 25, 25, 0.82);
     color: #f0f0f0;
     font-size: 11px;
@@ -687,7 +687,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     width: min(420px, 100%);
     max-height: calc(var(--areqa-visual-viewport-height, 100dvh) - 32px);
     border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-    border-radius: 16px;
+    border-radius: var(--areqa-radius-xl);
     /* One step above the card surface in both themes. */
     background: color-mix(in srgb, var(--card) 94%, var(--foreground) 6%);
     color: var(--foreground);
@@ -719,7 +719,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     width: 32px;
     height: 32px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: color-mix(in srgb, var(--foreground) 80%, transparent);
     cursor: pointer;
@@ -743,7 +743,7 @@ export const useStyles = createStyles(({ css, token }) => ({
       max-width: 100%;
       max-height: 60vh;
       height: auto;
-      border-radius: 8px;
+      border-radius: var(--areqa-radius-md);
       background: #ffffff;
     }
   `,
@@ -783,7 +783,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     min-height: 48px;
     padding: 7px 14px 7px 8px;
     border: 1px solid color-mix(in srgb, var(--foreground) 11%, transparent);
-    border-radius: 14px;
+    border-radius: var(--areqa-radius-lg);
     background: var(--card);
     color: color-mix(in srgb, var(--foreground) 72%, transparent);
     cursor: pointer;
@@ -830,7 +830,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     overflow-y: auto;
     padding: 14px 18px;
     border: 1px solid color-mix(in srgb, var(--foreground) 13%, transparent);
-    border-radius: 16px;
+    border-radius: var(--areqa-radius-xl);
     background: var(--card);
     color: color-mix(in srgb, var(--foreground) 88%, transparent);
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
@@ -932,7 +932,7 @@ content: css`
     width: min(100%, 936px);
     margin: 14px 0;
     border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-    border-radius: 12px;
+    border-radius: var(--areqa-radius-lg);
     background: color-mix(in srgb, var(--background) 88%, #ffffff 4%);
     box-shadow:
       inset 0 1px 0 color-mix(in srgb, var(--foreground) 6%, transparent),
@@ -977,7 +977,7 @@ content: css`
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: var(--areqa-message-muted-text);
     cursor: pointer;
@@ -1015,7 +1015,7 @@ content: css`
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: var(--areqa-message-muted-text);
     cursor: pointer;
@@ -1103,8 +1103,8 @@ content: css`
     position: relative;
     width: 100%;
     margin: 16px 0;
-    border: 2px solid var(--areqa-table-border, rgba(156, 163, 175, 0.72));
-    border-radius: 10px;
+    border: 1px solid var(--areqa-table-border);
+    border-radius: var(--areqa-radius-lg);
     background: var(--areqa-table-background, rgba(20, 20, 20, 0.98));
     overflow: hidden;
   }
@@ -1117,10 +1117,10 @@ content: css`
     align-items: center;
     height: 38px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
+    border: 1px solid var(--areqa-subtle-border);
+    border-radius: var(--areqa-radius-md);
     background: var(--areqa-table-action-background, rgba(18, 17, 16, 0.94));
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+    box-shadow: var(--areqa-composer-shadow);
     opacity: 0;
     pointer-events: none;
     transform: translateY(4px);
@@ -1136,6 +1136,12 @@ content: css`
 
   @media (hover: none) {
     .areqa-markdown-table-actions {
+      /* Always visible on touch, so it sits below the table instead of over its last row. */
+      position: static;
+      justify-content: flex-end;
+      border-width: 1px 0 0;
+      border-radius: 0;
+      box-shadow: none;
       opacity: 1;
       pointer-events: auto;
       transform: none;
@@ -1149,7 +1155,7 @@ content: css`
     width: 42px;
     height: 38px;
     border: 0;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 1px solid var(--areqa-subtle-border);
     background: transparent;
     color: var(--areqa-table-action-color, rgba(255, 255, 255, 0.62));
     line-height: 1;
@@ -1197,8 +1203,8 @@ content: css`
     min-width: 120px;
     padding: 12px 14px;
     border: 0;
-    border-right: 2px solid var(--areqa-table-cell-border, rgba(156, 163, 175, 0.5));
-    border-bottom: 2px solid var(--areqa-table-cell-border, rgba(156, 163, 175, 0.5));
+    border-right: 1px solid var(--areqa-table-cell-border);
+    border-bottom: 1px solid var(--areqa-table-cell-border);
     text-align: left;
     vertical-align: top;
   }
@@ -1256,7 +1262,7 @@ content: css`
     padding: 26px;
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 18px;
+    border-radius: var(--areqa-radius-xl);
     background: #141312;
     box-shadow: 0 30px 90px rgba(0, 0, 0, 0.64);
     animation: ${tableModalPanelIn} 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1311,7 +1317,7 @@ content: css`
     max-height: 100%;
     overflow: auto;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
+    border-radius: var(--areqa-radius-md);
     background: rgba(30, 29, 28, 0.98);
     outline: none;
     scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
@@ -1358,7 +1364,7 @@ content: css`
       width: calc(100vw - 28px);
       height: calc(100vh - 28px);
       padding: 18px;
-      border-radius: 14px;
+      border-radius: var(--areqa-radius-lg);
     }
 
     .areqa-markdown-table-modal-header {
@@ -1560,7 +1566,7 @@ quoteBlockContent: css`
     width: 100%;
     padding: 0;
     border: 0;
-    border-radius: 18px;
+    border-radius: var(--areqa-radius-xl);
     overflow: hidden;
     background: rgba(255, 255, 255, 0.06);
     cursor: zoom-in;
@@ -1577,7 +1583,7 @@ quoteBlockContent: css`
     min-height: 220px;
     overflow: hidden;
     border: 1px solid ${token.colorBorderSecondary};
-    border-radius: 18px;
+    border-radius: var(--areqa-radius-xl);
     background: ${token.colorFillTertiary};
   `,
 
@@ -1643,7 +1649,7 @@ quoteBlockContent: css`
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-radius: 18px;
+    border-radius: var(--areqa-radius-xl);
     background: rgba(255, 255, 255, 0.05);
   `,
 
@@ -1676,7 +1682,7 @@ quoteBlockContent: css`
     width: 100%;
     height: 100%;
     min-height: 180px;
-    border-radius: 18px;
+    border-radius: var(--areqa-radius-xl);
     background: linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.06),
@@ -2059,7 +2065,7 @@ quoteBlockContent: css`
     &:focus-visible {
       outline: 2px solid var(--areqa-citation-border);
       outline-offset: 2px;
-      border-radius: 2px;
+      border-radius: var(--areqa-radius-sm);
     }
   `,
 
@@ -2071,7 +2077,7 @@ quoteBlockContent: css`
     width: 32px;
     height: 32px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: var(--areqa-message-action-color);
     cursor: pointer;
@@ -2117,7 +2123,7 @@ quoteBlockContent: css`
   feedbackModal: css`
     .ant-modal-content {
       padding: 22px 20px 20px;
-      border-radius: 16px;
+      border-radius: var(--areqa-radius-xl);
       background: #202020;
       color: #f2f2f2;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.46);
@@ -2166,7 +2172,7 @@ quoteBlockContent: css`
       max-height: min(calc(var(--areqa-visual-viewport-height, 100dvh) - 24px), 640px);
       overflow-y: auto;
       border: 1px solid rgba(216, 162, 92, 0.16);
-      border-radius: 24px 24px 0 0;
+      border-radius: var(--areqa-radius-xl) var(--areqa-radius-xl) 0 0;
       background: #222222;
       color: #f5f0ea;
       padding: 16px 20px calc(18px + env(safe-area-inset-bottom));
@@ -2267,7 +2273,7 @@ quoteBlockContent: css`
     .ant-select-selector {
       min-height: 48px;
       border: 1px solid rgba(216, 162, 92, 0.28) !important;
-      border-radius: 12px !important;
+      border-radius: var(--areqa-radius-lg) !important;
       background: rgba(255, 255, 255, 0.06) !important;
       color: #f5f0ea !important;
       box-shadow: none !important;
@@ -2292,7 +2298,7 @@ quoteBlockContent: css`
     min-height: 50px;
     padding: 0 44px 0 14px;
     border: 1px solid rgba(216, 162, 92, 0.28);
-    border-radius: 12px;
+    border-radius: var(--areqa-radius-lg);
     background:
       linear-gradient(45deg, transparent 50%, rgba(245, 240, 234, 0.68) 50%) right 18px center / 8px 8px no-repeat,
       linear-gradient(135deg, rgba(245, 240, 234, 0.68) 50%, transparent 50%) right 12px center / 8px 8px no-repeat,
@@ -2321,13 +2327,13 @@ quoteBlockContent: css`
     overflow-y: auto;
     background: #262626;
     border: 1px solid rgba(216, 162, 92, 0.22);
-    border-radius: 14px;
+    border-radius: var(--areqa-radius-lg);
     padding: 6px;
 
     .ant-select-item {
       min-height: 42px;
       padding: 10px 12px;
-      border-radius: 10px;
+      border-radius: var(--areqa-radius-md);
       color: #f5f0ea;
       font-size: 15px;
       font-weight: 500;
@@ -2343,7 +2349,7 @@ quoteBlockContent: css`
     &.ant-input {
       resize: vertical;
       border-color: rgba(255, 255, 255, 0.15);
-      border-radius: 12px;
+      border-radius: var(--areqa-radius-lg);
       background: #202020;
       color: #f2f2f2;
       font-size: 15px;
@@ -2364,7 +2370,7 @@ quoteBlockContent: css`
       &.ant-input {
         min-height: 150px;
         border: 1px solid rgba(216, 162, 92, 0.24);
-        border-radius: 14px;
+        border-radius: var(--areqa-radius-lg);
         background: rgba(255, 255, 255, 0.06);
         color: #f5f0ea;
         font-size: 16px;
@@ -2379,7 +2385,7 @@ quoteBlockContent: css`
 
   feedbackPrivacyText: css`
     padding: 10px 14px;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: rgba(255, 255, 255, 0.12);
     color: rgba(255, 255, 255, 0.76);
     font-size: 14px;
@@ -2443,7 +2449,7 @@ quoteBlockContent: css`
     width: 32px;
     height: 32px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: transparent;
     color: var(--areqa-message-action-color);
     cursor: pointer;
@@ -2630,7 +2636,7 @@ quoteBlockContent: css`
       display: block;
       max-width: 100%;
       max-height: 460px;
-      border-radius: 6px;
+      border-radius: var(--areqa-radius-sm);
       object-fit: contain;
     }
 
@@ -2653,7 +2659,7 @@ quoteBlockContent: css`
     pre {
       margin-bottom: 12px;
       padding: 10px 12px;
-      border-radius: 6px;
+      border-radius: var(--areqa-radius-sm);
       background: color-mix(in srgb, var(--foreground) 8%, transparent);
       overflow-x: auto;
       white-space: pre-wrap;
@@ -2677,7 +2683,7 @@ quoteBlockContent: css`
     overflow-y: auto;
     padding: 8px;
     border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     background: #1b1b1d;
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
   `,
@@ -2690,7 +2696,7 @@ quoteBlockContent: css`
     min-height: 36px;
     padding: 7px 9px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--areqa-radius-sm);
     background: transparent;
     color: rgba(255, 255, 255, 0.82);
     cursor: pointer;
@@ -2721,7 +2727,7 @@ quoteBlockContent: css`
   // Edit mode button base
   editButton: css`
     padding: 6px 16px;
-    border-radius: 8px;
+    border-radius: var(--areqa-radius-md);
     font-size: 13px;
     cursor: pointer;
     transition: all 0.2s;

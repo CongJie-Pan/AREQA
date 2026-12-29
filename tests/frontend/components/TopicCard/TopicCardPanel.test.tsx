@@ -77,7 +77,7 @@ describe('TopicCardPanel', () => {
     renderPanel({ state: state({ stage: 4, version: 4, card: fullCard, history: [{ version: 4, stage: 4, note: '加入關鍵詞', confirmed_at: 1 }] }) });
 
     const field = screen.getByRole('region', { name: '看得見的證據' });
-    expect(field).toHaveTextContent('⚠️ 還沒想好用什麼證據');
+    expect(field).toHaveTextContent('還沒想好用什麼證據');
     expect(field).toHaveTextContent('追問次數');
     expect(field).not.toHaveTextContent('回覆策略與反思深度');
 
@@ -103,8 +103,8 @@ describe('TopicCardPanel', () => {
     expect([...rows].map((row) => row.getAttribute('data-status'))).toEqual(['ok', 'blocked', 'missing', 'missing', 'missing']);
     expect(within(field).getByText('研究倫理')).toBeInTheDocument();
     expect(within(field).getByText('韓文資料讀不懂')).toBeInTheDocument();
-    expect(within(field).getAllByText('⚠️ 還沒討論')).toHaveLength(3);
-    expect(within(field).getByText('❌ 有困難')).toBeInTheDocument();
+    expect(within(field).getAllByText('還沒討論')).toHaveLength(3);
+    expect(within(field).getByText('有困難')).toBeInTheDocument();
   });
 
   it('shows copyable search keywords only in stages 1 and 2', async () => {
@@ -156,7 +156,7 @@ describe('TopicCardPanel', () => {
     const draft = screen.getByRole('group', { name: 'AI 幫你整理了以下內容，要更新到題目卡嗎？' });
     const lines = [...draft.querySelectorAll('.areqa-topic-card-draft-lines li')].map((line) => line.textContent);
     // The dropped candidate shows once, as a set-aside topic, not also as a removal.
-    expect(lines).toEqual(['看得見的證據信任 ⚠️ 還沒想好用什麼證據', '淘汰的題目回覆策略與反思深度（太大）']);
+    expect(lines).toEqual(['看得見的證據信任 還沒想好用什麼證據', '淘汰的題目回覆策略與反思深度（太大）']);
     expect(draft).not.toHaveTextContent('認知投入');
   });
 

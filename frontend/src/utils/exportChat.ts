@@ -87,12 +87,12 @@ export const formatAnswerBlocksForMarkdown = (message: DisplayMessage): string =
 };
 
 export interface ChatExportOptions {
-  /** Collaborative conversations: who asked a question (defaults to "您"). */
+  /** Collaborative conversations: who asked a question (defaults to "你"). */
   userLabel?: (message: DisplayMessage) => string;
 }
 
 const speakerName = (msg: DisplayMessage, options: ChatExportOptions): string => (
-  msg.role === 'user' ? `👤 ${options.userLabel?.(msg) || '您'}` : '🤖 AREQA'
+  msg.role === 'user' ? `👤 ${options.userLabel?.(msg) || '你'}` : '🤖 AREQA'
 );
 
 export const exportToMarkdown = (messages: DisplayMessage[], options: ChatExportOptions = {}) => {

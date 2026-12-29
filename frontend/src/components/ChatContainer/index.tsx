@@ -69,7 +69,7 @@ function getErrorMessage(error: unknown): { message: string; isRetryable: boolea
 
   if (lowerMessage.includes('network') || lowerMessage.includes('fetch') || lowerMessage.includes('connection')) {
     return {
-      message: '網路連線錯誤。請確認您的網路狀況後再試一次。',
+      message: '網路連線錯誤。請確認你的網路狀況後再試一次。',
       isRetryable: true,
     };
   }
@@ -83,7 +83,7 @@ function getErrorMessage(error: unknown): { message: string; isRetryable: boolea
 
   if (lowerMessage.includes('unauthorized') || lowerMessage.includes('401') || lowerMessage.includes('api key')) {
     return {
-      message: '驗證失敗。請檢查您的 API 密鑰設定。',
+      message: '驗證失敗。請檢查你的 API 密鑰設定。',
       isRetryable: false,
     };
   }
@@ -906,7 +906,7 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
     });
   }, [handleShareConversation, shareAccess]);
 
-  // Shared chats name each asker in downloads instead of calling everyone "您".
+  // Shared chats name each asker in downloads instead of calling everyone "你".
   const exportOptions = useMemo(() => (activeConversation?.collaboration ? {
     userLabel: (message: DisplayMessage) => collaborativeAuthor(message, user, t('shareMemberUnnamed'), t('shareYou')).label,
   } : {}), [activeConversation?.collaboration, t, user]);
@@ -1094,6 +1094,9 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
                         onOpenChange={handleSharePanelOpenChange}
                         trigger="click"
                         placement="bottomRight"
+                        // Line up with the right edge of the download button (36px + 8px gap); aligned
+                        // to the share button, the panel runs off the left edge on phones.
+                        align={{ offset: [44, 4] }}
                         arrow={false}
                         destroyOnHidden
                         content={user ? (
@@ -1115,7 +1118,7 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
                           aria-expanded={isSharePanelOpen}
                           type="button"
                         >
-                          <Share2 size={16} aria-hidden="true" />
+                          <Share2 size={17} aria-hidden="true" />
                           <span>{t('shareConversation')}</span>
                         </button>
                       </Popover>
@@ -1127,14 +1130,14 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
                             type: 'group',
                             label: t('downloadConversation'),
                             children: [
-                              { key: 'md', name: 'Markdown', Icon: FileCode, tone: styles.markdownFormat },
-                              { key: 'pdf', name: 'PDF', Icon: FileType, tone: styles.pdfFormat },
-                              { key: 'docx', name: 'Word', Icon: FileText, tone: styles.wordFormat },
-                            ].map(({ key, name, Icon, tone }) => ({
+                              { key: 'md', name: 'Markdown', Icon: FileCode },
+                              { key: 'pdf', name: 'PDF', Icon: FileType },
+                              { key: 'docx', name: 'Word', Icon: FileText },
+                            ].map(({ key, name, Icon }) => ({
                               key,
                               label: (
                                 <span className={styles.exportFormat}>
-                                  <span className={cx(styles.exportFormatIcon, tone)}>
+                                  <span className={styles.exportFormatIcon}>
                                     <Icon size={16} aria-hidden="true" />
                                   </span>
                                   <span>{name}</span>

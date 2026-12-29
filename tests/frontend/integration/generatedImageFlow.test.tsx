@@ -64,7 +64,7 @@ afterEach(async () => {
 it('creates an image from the plus menu and restores it from persisted conversation history', async () => {
   const view = render(<ImageConversation />);
   fireEvent.click(screen.getByLabelText('新增'));
-  fireEvent.click(await screen.findByText('Create Image'));
+  fireEvent.click(await screen.findByText('產生圖片'));
   fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '畫一張細胞圖' } });
   fireEvent.click(screen.getByLabelText('發送訊息'));
 
@@ -90,7 +90,7 @@ it('uses an attachment brief and retains image regeneration after reopening hist
   )));
   const view = render(<ImageConversation />);
   fireEvent.click(screen.getByLabelText('新增'));
-  fireEvent.click(await screen.findByText('Create Image'));
+  fireEvent.click(await screen.findByText('產生圖片'));
   fireEvent.change(screen.getByLabelText('選擇附件'), { target: { files: [new File(['Light becomes sugar.'], 'source.txt', { type: 'text/plain' })] } });
   fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '根據附件產生解說圖' } });
   fireEvent.click(screen.getByLabelText('發送訊息'));
