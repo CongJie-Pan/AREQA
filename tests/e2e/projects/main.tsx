@@ -7,7 +7,7 @@ import { useFeatureStore } from '@/store/features';
 import '@/app/globals.css';
 
 const user = { id: 'projects-smoke-user', app_metadata: {}, user_metadata: {}, aud: 'authenticated', created_at: '' };
-localStorage.setItem('areqa:interface-language', 'zh-TW');
+localStorage.setItem('areqa:interface-language', new URLSearchParams(location.search).get('lang') ?? 'zh-TW');
 localStorage.setItem('sb-projects-smoke-auth-token', JSON.stringify({
   user,
   access_token: 'test-only',

@@ -181,15 +181,28 @@ export const useStyles = createStyles(({ css, token }) => ({
   `,
 
   addMenu: css`
-    /* Fixed width: a menu wider than the room beside the button makes Ant Design
+    /* Capped width: a menu wider than the room beside the button makes Ant Design
        flip it to the left, which puts it off-screen on phones. */
     .ant-dropdown-menu {
-      width: min(380px, calc(100vw - 64px));
+      width: max-content;
+      min-width: min(380px, calc(100vw - 64px));
+      max-width: min(520px, calc(100vw - 64px));
       padding: 6px;
     }
 
     .ant-dropdown-menu-item {
       padding: 8px 10px;
+    }
+
+    /* Let long descriptions shrink to an ellipsis; without this the label keeps
+       its full text width and the menu scrolls sideways. */
+    .ant-dropdown-menu-title-content {
+      min-width: 0;
+    }
+
+    /* Long rows must not squeeze the icon and shift the text column. */
+    .ant-dropdown-menu-item-icon {
+      flex: none;
     }
   `,
 
