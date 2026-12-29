@@ -96,7 +96,7 @@ test('explicit Create Image uses the shared handler and preserves image proporti
   await page.goto('/');
   await expect(page.getByLabel('訊息輸入框')).toBeEnabled();
   await page.getByLabel('新增', { exact: true }).click();
-  await page.getByText('Create Image', { exact: true }).click();
+  await page.getByText('產生圖片', { exact: true }).click();
   await send(page, '請製作繁體中文教學圖');
   const image = page.getByAltText('效果量教學圖');
   await expect(image).toBeVisible();
@@ -119,7 +119,7 @@ test('stopping explicit Create Image also cancels shared backend work', async ({
   await page.goto('/');
   await expect(page.getByLabel('訊息輸入框')).toBeEnabled();
   await page.getByLabel('新增', { exact: true }).click();
-  await page.getByText('Create Image', { exact: true }).click();
+  await page.getByText('產生圖片', { exact: true }).click();
   await send(page, '請製作繁體中文教學圖');
   await expect.poll(async () => (await (await request.get('/__test/state')).json()).generated).toBe(1);
   await page.getByLabel('停止生成', { exact: true }).click();

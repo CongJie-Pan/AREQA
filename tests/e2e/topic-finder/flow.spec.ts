@@ -107,8 +107,8 @@ test('@smoke the first Topic Finder message streams, hides the switch, and shows
   expect(streamRequests[0]).toMatchObject({ conversation_kind: 'research_coach', tutor_profile: 'general' });
   await page.getByRole('button', { name: '新增', exact: true }).click();
   await expect(page.getByText('上傳檔案')).toBeVisible();
-  await expect(page.getByText('Create Image')).toHaveCount(0);
-  await expect(page.getByText('English Tutor')).toHaveCount(0);
+  await expect(page.getByText('產生圖片')).toHaveCount(0);
+  await expect(page.getByText('英文家教')).toHaveCount(0);
 });
 
 test('@smoke the topic card adopts drafts, jumps between stages, and survives a reload', async ({ page }) => {

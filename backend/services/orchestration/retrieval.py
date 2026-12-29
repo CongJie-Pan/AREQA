@@ -89,7 +89,7 @@ class OrchestrationRetrievalMixin:
 
             effective_threshold = 0.35 if is_reranked else 0.005
             if context_results_obj.highest_score < effective_threshold:
-                refusal = "AREQA查閱了相關文獻，暫時沒能找到與您問題直接相關的內容。為了保證回答的準確性，AREQA建議您換個方式提問，或詢問其他相關問題喔！ 😊"
+                refusal = "AREQA查閱了相關文獻，暫時沒能找到與你問題直接相關的內容。為了保證回答的準確性，AREQA建議你換個方式提問，或詢問其他相關問題喔！ 😊"
                 yield f"data: {json.dumps({'choices': [{'delta': {'content': refusal}, 'index': 0, 'finish_reason': 'stop'}]}, ensure_ascii=False)}\n\n"
                 yield "event: REFUSED\n\n"
                 return

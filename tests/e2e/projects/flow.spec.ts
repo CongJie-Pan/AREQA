@@ -62,8 +62,8 @@ async function send(page: Page, content: string) {
 async function createProject(page: Page, name: string, goal = '') {
   await page.locator('.areqa-conversation-projects-nav').getByRole('button', { name: '建立專案', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '建立專案' });
-  await dialog.getByLabel('您正在進行什麼工作？').fill(name);
-  if (goal) await dialog.getByLabel('您想達成什麼目標？').fill(goal);
+  await dialog.getByLabel('你正在進行什麼工作？').fill(name);
+  if (goal) await dialog.getByLabel('你想達成什麼目標？').fill(goal);
   await dialog.getByRole('button', { name: '建立專案', exact: true }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 }
@@ -216,10 +216,10 @@ test('@smoke the sidebar "+" opens the create dialog from the reference and stor
   await page.locator('.areqa-conversation-projects-nav').hover();
   await page.getByRole('button', { name: '建立專案', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '建立專案' });
-  await expect(dialog.getByText('您正在進行什麼工作？')).toBeVisible();
-  await expect(dialog.getByPlaceholder('為您的專案命名')).toBeFocused();
-  await expect(dialog.getByText('您想達成什麼目標？')).toBeVisible();
-  await expect(dialog.getByPlaceholder('描述您的專案、目標、主題等...')).toBeVisible();
+  await expect(dialog.getByText('你正在進行什麼工作？')).toBeVisible();
+  await expect(dialog.getByPlaceholder('為你的專案命名')).toBeFocused();
+  await expect(dialog.getByText('你想達成什麼目標？')).toBeVisible();
+  await expect(dialog.getByPlaceholder('描述你的專案、目標、主題等...')).toBeVisible();
   await expect(dialog).not.toContainText('背景資訊');
   await expect(dialog.getByRole('button', { name: '取消' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: '建立專案', exact: true })).toBeDisabled();
@@ -233,8 +233,8 @@ test('@smoke the sidebar "+" opens the create dialog from the reference and stor
   await page.getByRole('navigation', { name: '專案' }).getByRole('button', { name: /Thesis/ }).click();
   await page.getByRole('menuitem', { name: '編輯詳細資料' }).click();
   const edit = page.getByRole('dialog', { name: '編輯專案' });
-  await expect(edit.getByLabel('您想達成什麼目標？')).toHaveValue('三月前完成文獻回顧');
-  await edit.getByLabel('您想達成什麼目標？').fill('四月前完成第二章');
+  await expect(edit.getByLabel('你想達成什麼目標？')).toHaveValue('三月前完成文獻回顧');
+  await edit.getByLabel('你想達成什麼目標？').fill('四月前完成第二章');
   await edit.getByRole('button', { name: /儲\s*存/ }).click();
   await expect.poll(() => [...projects.values()][0]?.description).toBe('四月前完成第二章');
 });

@@ -26,10 +26,10 @@ async function exportedText(): Promise<string> {
 describe('exportToMarkdown speaker names', () => {
   afterEach(() => saveAs.mockReset());
 
-  it('keeps "您" for ordinary chats', async () => {
+  it('keeps "你" for ordinary chats', async () => {
     exportToMarkdown(messages);
     const text = await exportedText();
-    expect(text.match(/### 👤 您/g)).toHaveLength(2);
+    expect(text.match(/### 👤 你/g)).toHaveLength(2);
     expect(text).toContain('### 🤖 AREQA');
   });
 
@@ -38,6 +38,6 @@ describe('exportToMarkdown speaker names', () => {
     const text = await exportedText();
     expect(text).toContain('### 👤 Jay\nowner question');
     expect(text).toContain('### 👤 Mei\nmember question');
-    expect(text).not.toContain('👤 您');
+    expect(text).not.toContain('👤 你');
   });
 });

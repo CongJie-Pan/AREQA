@@ -188,7 +188,7 @@ export function ThinkingPanel({
                   from the backend's artificial <think>\n injection */}
               {content.trimStart() || (
                 <span className={styles.emptyContent}>
-                  AI 正在分析您的問題...
+                  AI 正在分析你的問題...
                 </span>
               )}
             </div>

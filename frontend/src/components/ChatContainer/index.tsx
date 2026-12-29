@@ -69,7 +69,7 @@ function getErrorMessage(error: unknown): { message: string; isRetryable: boolea
 
   if (lowerMessage.includes('network') || lowerMessage.includes('fetch') || lowerMessage.includes('connection')) {
     return {
-      message: '網路連線錯誤。請確認您的網路狀況後再試一次。',
+      message: '網路連線錯誤。請確認你的網路狀況後再試一次。',
       isRetryable: true,
     };
   }
@@ -83,7 +83,7 @@ function getErrorMessage(error: unknown): { message: string; isRetryable: boolea
 
   if (lowerMessage.includes('unauthorized') || lowerMessage.includes('401') || lowerMessage.includes('api key')) {
     return {
-      message: '驗證失敗。請檢查您的 API 密鑰設定。',
+      message: '驗證失敗。請檢查你的 API 密鑰設定。',
       isRetryable: false,
     };
   }
@@ -906,7 +906,7 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
     });
   }, [handleShareConversation, shareAccess]);
 
-  // Shared chats name each asker in downloads instead of calling everyone "您".
+  // Shared chats name each asker in downloads instead of calling everyone "你".
   const exportOptions = useMemo(() => (activeConversation?.collaboration ? {
     userLabel: (message: DisplayMessage) => collaborativeAuthor(message, user, t('shareMemberUnnamed'), t('shareYou')).label,
   } : {}), [activeConversation?.collaboration, t, user]);

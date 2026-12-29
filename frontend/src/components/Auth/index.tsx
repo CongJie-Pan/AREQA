@@ -79,21 +79,21 @@ const AUTH_LOCALIZATIONS = {
     variables: {
       sign_in: {
         email_label: '電子郵件', password_label: '密碼',
-        email_input_placeholder: '您的電子郵件', password_input_placeholder: '您的密碼',
+        email_input_placeholder: '你的電子郵件', password_input_placeholder: '你的密碼',
         button_label: '登入', loading_button_label: '登入中...',
         social_provider_text: '使用 {{provider}} 登入', link_text: '已經有帳號了嗎？登入',
       },
       sign_up: {
         email_label: '電子郵件', password_label: '密碼',
-        email_input_placeholder: '您的電子郵件', password_input_placeholder: '您的密碼',
+        email_input_placeholder: '你的電子郵件', password_input_placeholder: '你的密碼',
         button_label: '註冊', loading_button_label: '註冊中...',
         social_provider_text: '使用 {{provider}} 註冊', link_text: '還沒有帳號嗎？註冊',
-        confirmation_text: '請檢查您的信箱以確認註冊。',
+        confirmation_text: '請檢查你的信箱以確認註冊。',
       },
       forgotten_password: {
         link_text: '忘記密碼？', email_label: '電子郵件',
-        email_input_placeholder: '您的電子郵件', button_label: '發送密碼重設信',
-        loading_button_label: '發送中...', confirmation_text: '請檢查您的信箱以重設密碼。',
+        email_input_placeholder: '你的電子郵件', button_label: '發送密碼重設信',
+        loading_button_label: '發送中...', confirmation_text: '請檢查你的信箱以重設密碼。',
       },
     },
   },
@@ -101,21 +101,21 @@ const AUTH_LOCALIZATIONS = {
     variables: {
       sign_in: {
         email_label: '电子邮箱', password_label: '密码',
-        email_input_placeholder: '您的电子邮箱', password_input_placeholder: '您的密码',
+        email_input_placeholder: '你的电子邮箱', password_input_placeholder: '你的密码',
         button_label: '登录', loading_button_label: '登录中...',
         social_provider_text: '使用 {{provider}} 登录', link_text: '已有账号？登录',
       },
       sign_up: {
         email_label: '电子邮箱', password_label: '密码',
-        email_input_placeholder: '您的电子邮箱', password_input_placeholder: '您的密码',
+        email_input_placeholder: '你的电子邮箱', password_input_placeholder: '你的密码',
         button_label: '注册', loading_button_label: '注册中...',
         social_provider_text: '使用 {{provider}} 注册', link_text: '还没有账号？注册',
-        confirmation_text: '请检查您的邮箱以确认注册。',
+        confirmation_text: '请检查你的邮箱以确认注册。',
       },
       forgotten_password: {
         link_text: '忘记密码？', email_label: '电子邮箱',
-        email_input_placeholder: '您的电子邮箱', button_label: '发送密码重置信',
-        loading_button_label: '发送中...', confirmation_text: '请检查您的邮箱以重置密码。',
+        email_input_placeholder: '你的电子邮箱', button_label: '发送密码重置信',
+        loading_button_label: '发送中...', confirmation_text: '请检查你的邮箱以重置密码。',
       },
     },
   },

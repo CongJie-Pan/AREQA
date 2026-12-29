@@ -2,7 +2,7 @@
 
 /**
  * Create / edit project dialog (temp/當我按sidebar專案的時候_加號後_顯示這個視窗_要是這個樣子.jpg):
- * "您正在進行什麼工作？" names the project, "您想達成什麼目標？" records its goal.
+ * "你正在進行什麼工作？" names the project, "你想達成什麼目標？" records its goal.
  * The reference's "背景資訊" section is intentionally left out.
  */
 

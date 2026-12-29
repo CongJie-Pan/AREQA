@@ -235,8 +235,8 @@ describe('MessageItem Integration with RAGStatusPanel', () => {
     render(
       <MessageItem message={{ ...baseMessage, role: 'user', content: '請幫我將此畫成圖解釋', requestModes: ['create_image'] }} />
     );
-    const token = screen.getByText('Create Image');
-    expect(token.closest('.bubble, [class*="Bubble"], div')).toHaveTextContent('Create Image請幫我將此畫成圖解釋');
+    const token = screen.getByText('產生圖片');
+    expect(token.closest('.bubble, [class*="Bubble"], div')).toHaveTextContent('產生圖片請幫我將此畫成圖解釋');
   });
 
   it('copies a question with its modes as HTML markers so pasting restores them', async () => {

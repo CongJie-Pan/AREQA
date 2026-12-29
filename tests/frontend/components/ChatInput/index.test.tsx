@@ -220,7 +220,7 @@ describe('ChatInput', () => {
     render(<ChatInput onSend={mockOnSend} />);
 
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('English Tutor'));
+    fireEvent.click(await screen.findByText('英文家教'));
 
     expect(mockSetTutorProfile).toHaveBeenCalledWith('english');
   });
@@ -230,14 +230,14 @@ describe('ChatInput', () => {
     render(<ChatInput onSend={mockOnSend} />);
 
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('Create Image'));
+    fireEvent.click(await screen.findByText('產生圖片'));
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '畫一張細胞圖' } });
     fireEvent.click(screen.getByLabelText('發送訊息'));
 
     await waitFor(() => expect(mockOnSend).toHaveBeenCalledWith(
       '畫一張細胞圖', [], { createImage: true },
     ));
-    await waitFor(() => expect(screen.queryByLabelText('Cancel Create Image')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText('取消產生圖片')).not.toBeInTheDocument());
   });
 
   it('keeps the next turn as text while an image request is still pending', async () => {
@@ -246,10 +246,10 @@ describe('ChatInput', () => {
     render(<ChatInput onSend={mockOnSend} />);
 
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('Create Image'));
+    fireEvent.click(await screen.findByText('產生圖片'));
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '畫一張細胞圖' } });
     fireEvent.click(screen.getByLabelText('發送訊息'));
-    expect(screen.queryByLabelText('Cancel Create Image')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('取消產生圖片')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '請繼續講解' } });
     fireEvent.click(screen.getByLabelText('發送訊息'));
@@ -261,24 +261,24 @@ describe('ChatInput', () => {
     mockOnSend.mockResolvedValueOnce({ completed: false });
     render(<ChatInput onSend={mockOnSend} />);
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('Create Image'));
+    fireEvent.click(await screen.findByText('產生圖片'));
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '畫一張細胞圖' } });
     fireEvent.click(screen.getByLabelText('發送訊息'));
     await waitFor(() => expect(screen.getByLabelText('訊息輸入框')).toHaveValue('畫一張細胞圖'));
-    expect(screen.getByLabelText('Cancel Create Image')).toBeInTheDocument();
+    expect(screen.getByLabelText('取消產生圖片')).toBeInTheDocument();
   });
 
   it('turns PDF圖文精讀 on from the add menu and turns Create Image off', async () => {
     render(<ChatInput onSend={mockOnSend} />);
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('Create Image'));
-    expect(screen.getByLabelText('Cancel Create Image')).toBeInTheDocument();
+    fireEvent.click(await screen.findByText('產生圖片'));
+    expect(screen.getByLabelText('取消產生圖片')).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('新增'));
     fireEvent.click(await screen.findByText('PDF圖文精讀'));
 
     expect(mockSetPdfVisualRead).toHaveBeenLastCalledWith(true);
-    await waitFor(() => expect(screen.queryByLabelText('Cancel Create Image')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText('取消產生圖片')).not.toBeInTheDocument());
   });
 
   it('shows the PDF圖文精讀 chip, keeps it after sending, and clears it from the chip', async () => {
@@ -333,7 +333,7 @@ describe('ChatInput', () => {
     pdfVisualReadOn = true;
     render(<ChatInput onSend={mockOnSend} />);
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('Create Image'));
+    fireEvent.click(await screen.findByText('產生圖片'));
     expect(mockSetPdfVisualRead).toHaveBeenCalledWith(false);
   });
 
@@ -380,11 +380,11 @@ describe('ChatInput', () => {
 
     // The active mode sits inline in the input row (icon + name), so the pill shape stays.
     const row = screen.getByRole('group', { name: '訊息輸入列' });
-    expect(within(row).getByText('English Tutor')).toBeInTheDocument();
+    expect(within(row).getByText('英文家教')).toBeInTheDocument();
     expect(screen.getByLabelText('訊息輸入框').closest('.areqa-chat-input-shell-expanded')).not.toBeInTheDocument();
     // The token fills the start of the row, so no "ask AREQA" placeholder trails after it.
     expect(screen.getByLabelText('訊息輸入框')).toHaveAttribute('placeholder', '');
-    fireEvent.click(screen.getByLabelText('刪除 English Tutor'));
+    fireEvent.click(screen.getByLabelText('刪除 英文家教'));
 
     expect(mockSetTutorProfile).toHaveBeenCalledWith('general');
   });
@@ -392,19 +392,19 @@ describe('ChatInput', () => {
   it('restores Create Image and the text when a copied AREQA question is pasted', () => {
     render(<ChatInput onSend={mockOnSend} />);
     const textarea = screen.getByLabelText('訊息輸入框') as HTMLTextAreaElement;
-    const html = '<span data-areqa-mode="create_image">Create Image</span> <span>請幫我將此畫成圖解釋</span>';
+    const html = '<span data-areqa-mode="create_image">產生圖片</span> <span>請幫我將此畫成圖解釋</span>';
 
     fireEvent.paste(textarea, {
       clipboardData: { items: [], getData: (type: string) => (type === 'text/html' ? html : type === 'text/plain' ? '請幫我將此畫成圖解釋' : '') },
     });
 
     expect(textarea.value).toBe('請幫我將此畫成圖解釋');
-    expect(screen.getByLabelText('Cancel Create Image')).toBeInTheDocument();
+    expect(screen.getByLabelText('取消產生圖片')).toBeInTheDocument();
   });
 
   it('turns English Tutor back on from a pasted question', () => {
     render(<ChatInput onSend={mockOnSend} />);
-    const html = '<span data-areqa-mode="english_tutor">English Tutor</span> <span>Check my essay</span>';
+    const html = '<span data-areqa-mode="english_tutor">英文家教</span> <span>Check my essay</span>';
     fireEvent.paste(screen.getByLabelText('訊息輸入框'), {
       clipboardData: { items: [], getData: (type: string) => (type === 'text/html' ? html : 'Check my essay') },
     });
@@ -479,7 +479,7 @@ describe('ChatInput', () => {
     render(<ChatInput onSend={mockOnSend} />);
     const draft = '### 教學圖\n**統計顯著性**：$p < .05$';
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('Create Image'));
+    fireEvent.click(await screen.findByText('產生圖片'));
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: draft } });
     expect(screen.getByLabelText('訊息輸入框')).toHaveValue(draft);
     expect(screen.queryByLabelText('LaTeX 預覽')).not.toBeInTheDocument();
@@ -769,13 +769,13 @@ describe('ChatInput', () => {
     mockOnSend.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     render(<ChatInput onSend={mockOnSend} />);
     fireEvent.click(screen.getByLabelText('新增'));
-    fireEvent.click(await screen.findByText('Create Image'));
+    fireEvent.click(await screen.findByText('產生圖片'));
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '畫一張細胞圖' } });
     fireEvent.click(screen.getByLabelText('發送訊息'));
     fireEvent.change(screen.getByLabelText('訊息輸入框'), { target: { value: '新的草稿' } });
     finish({ completed: false, cancelled: true });
     await waitFor(() => expect(screen.getByLabelText('訊息輸入框')).toHaveValue('新的草稿'));
-    expect(screen.queryByLabelText('Cancel Create Image')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('取消產生圖片')).not.toBeInTheDocument();
   });
 
   it('should replace the voice and send controls while live voice is active', () => {
@@ -908,15 +908,15 @@ describe('ChatInput', () => {
       fireEvent.click(screen.getByLabelText('新增'));
 
       expect(await screen.findByText('上傳檔案')).toBeInTheDocument();
-      expect(screen.queryByText('Create Image')).not.toBeInTheDocument();
-      expect(screen.queryByText('English Tutor')).not.toBeInTheDocument();
+      expect(screen.queryByText('產生圖片')).not.toBeInTheDocument();
+      expect(screen.queryByText('英文家教')).not.toBeInTheDocument();
     });
 
     it('hides a Chat-side English Tutor selection without clearing it', () => {
       useEnglishProfile();
       render(<ChatInput onSend={mockOnSend} topicFinder placeholder="說說你最近卡住的問題……" />);
 
-      expect(screen.queryByText('English Tutor')).not.toBeInTheDocument();
+      expect(screen.queryByText('英文家教')).not.toBeInTheDocument();
       expect(screen.getByLabelText('新增')).toHaveAttribute('aria-pressed', 'false');
       expect(screen.getByLabelText('訊息輸入框')).toHaveAttribute('placeholder', '說說你最近卡住的問題……');
       fireEvent.keyDown(screen.getByLabelText('訊息輸入框'), { key: 'Backspace' });
@@ -926,14 +926,14 @@ describe('ChatInput', () => {
     it('pastes a copied question as text only, without its modes', () => {
       render(<ChatInput onSend={mockOnSend} topicFinder />);
       const input = screen.getByLabelText('訊息輸入框');
-      const html = '<span data-areqa-mode="create_image">Create Image</span> <span data-areqa-mode="english_tutor">English Tutor</span> <span>畫圖</span>';
+      const html = '<span data-areqa-mode="create_image">產生圖片</span> <span data-areqa-mode="english_tutor">英文家教</span> <span>畫圖</span>';
       fireEvent.paste(input, { clipboardData: {
         items: [], getData: (type: string) => (type === 'text/html' ? html : '畫圖'),
       } });
 
       expect(input).toHaveValue('畫圖');
       expect(mockSetTutorProfile).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Cancel Create Image')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('取消產生圖片')).not.toBeInTheDocument();
     });
   });
 });
