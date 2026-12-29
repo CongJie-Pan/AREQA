@@ -1094,6 +1094,9 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
                         onOpenChange={handleSharePanelOpenChange}
                         trigger="click"
                         placement="bottomRight"
+                        // Line up with the right edge of the download button (36px + 8px gap); aligned
+                        // to the share button, the panel runs off the left edge on phones.
+                        align={{ offset: [44, 4] }}
                         arrow={false}
                         destroyOnHidden
                         content={user ? (
@@ -1127,14 +1130,14 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
                             type: 'group',
                             label: t('downloadConversation'),
                             children: [
-                              { key: 'md', name: 'Markdown', Icon: FileCode, tone: styles.markdownFormat },
-                              { key: 'pdf', name: 'PDF', Icon: FileType, tone: styles.pdfFormat },
-                              { key: 'docx', name: 'Word', Icon: FileText, tone: styles.wordFormat },
-                            ].map(({ key, name, Icon, tone }) => ({
+                              { key: 'md', name: 'Markdown', Icon: FileCode },
+                              { key: 'pdf', name: 'PDF', Icon: FileType },
+                              { key: 'docx', name: 'Word', Icon: FileText },
+                            ].map(({ key, name, Icon }) => ({
                               key,
                               label: (
                                 <span className={styles.exportFormat}>
-                                  <span className={cx(styles.exportFormatIcon, tone)}>
+                                  <span className={styles.exportFormatIcon}>
                                     <Icon size={16} aria-hidden="true" />
                                   </span>
                                   <span>{name}</span>

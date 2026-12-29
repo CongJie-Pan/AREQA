@@ -122,20 +122,6 @@ export const useStyles = createStyles(({ css, token }) => ({
     background: color-mix(in srgb, currentColor 12%, transparent);
   `,
 
-  markdownFormat: css`
-    color: var(--areqa-citation-color);
-  `,
-
-  pdfFormat: css`
-    color: #f2a2a5;
-    html[data-interface-theme='light'] & { color: #a63543; }
-  `,
-
-  wordFormat: css`
-    color: #a8c4f5;
-    html[data-interface-theme='light'] & { color: #315d9f; }
-  `,
-
   exportExtension: css`
     margin-inline-start: auto;
     color: var(--areqa-message-muted-text);

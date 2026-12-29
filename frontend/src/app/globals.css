@@ -24,6 +24,9 @@
   /* The sidebar toggle, logo row and top actions share one centre line (32px). */
   --areqa-top-control-inset: 14px;
   --areqa-composer-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  --areqa-menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  /* Lighter than the track in dark mode, so the selected option reads as raised. */
+  --areqa-switch-selected: #3d3d3c;
   --background: #191919;
   --foreground: #f0f0f0;
   --card: #212121;
@@ -125,6 +128,8 @@ html[data-interface-theme='light'] {
   --areqa-message-action-hover-background: rgba(29, 28, 26, 0.08);
   --areqa-empty-logo-shadow: rgba(29, 28, 26, 0.56);
   --areqa-composer-shadow: 0 2px 8px rgba(29, 28, 26, 0.06);
+  --areqa-menu-shadow: 0 8px 24px rgba(29, 28, 26, 0.12);
+  --areqa-switch-selected: #ffffff;
 }
 
 @keyframes areqa-empty-logo-float {
@@ -509,7 +514,7 @@ html[lang='en'] body {
   &:hover { color: var(--foreground); }
 
   &[aria-pressed='true'] {
-    background: var(--card);
+    background: var(--areqa-switch-selected);
     color: var(--foreground);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
   }
@@ -551,13 +556,12 @@ html[lang='en'] body {
 .areqa-workspace-switch-beta {
   margin-left: -2px;
   padding: 0 6px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  border-radius: var(--areqa-radius-sm);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
   letter-spacing: 0.02em;
-  opacity: 0.75;
 }
 
 .areqa-topic-finder-badge {
@@ -924,6 +928,12 @@ button.areqa-topic-finder-badge {
 }
 
 .areqa-topic-card-feasibility-status { font-size: 13px; white-space: nowrap; }
+
+.areqa-topic-card-status-icon {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
 
 .areqa-topic-card-fold {
   summary {
@@ -1775,9 +1785,9 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
 }
 
 .areqa-account-dropdown .ant-dropdown-menu-item {
-  min-height: 46px;
+  min-height: 36px;
   margin: 2px 0;
-  padding: 8px 12px !important;
+  padding: 6px 12px !important;
   border-radius: var(--areqa-radius-md) !important;
   color: var(--foreground) !important;
 }
@@ -1795,14 +1805,14 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
 }
 
 .areqa-account-dropdown-panel {
-  min-width: 360px;
-  max-width: min(440px, calc(100vw - 24px));
+  width: 264px;
+  max-width: calc(100vw - 24px);
+  margin-left: 8px;
   overflow: visible;
   border: 1px solid var(--border);
   border-radius: var(--areqa-radius-xl);
-  background: color-mix(in srgb, var(--card) 94%, transparent);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(16px);
+  background: var(--card);
+  box-shadow: var(--areqa-menu-shadow);
 }
 
 .areqa-account-preferences {
@@ -1859,8 +1869,8 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
 .areqa-account-preference-label {
   color: var(--foreground);
   font-size: 14px;
-  font-weight: 650;
-  line-height: 22px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
 .areqa-account-preference-summary {
@@ -1891,9 +1901,8 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: var(--areqa-radius-lg);
-  background: color-mix(in srgb, var(--card) 96%, transparent);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(16px);
+  background: var(--card);
+  box-shadow: var(--areqa-menu-shadow);
 }
 
 .areqa-account-toggle-list[data-placement='theme'] {
@@ -1929,7 +1938,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
 
 .areqa-account-toggle-option .lucide-check {
   margin-left: auto;
-  color: #67b7c8;
+  color: var(--foreground);
 }
 
 .areqa-account-toggle-option:hover {
@@ -1938,10 +1947,8 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
 }
 
 .areqa-account-toggle-option[data-selected='true'] {
-  border-color: rgba(216, 162, 92, 0.58);
-  background: rgba(216, 162, 92, 0.18);
+  background: var(--areqa-account-hover);
   color: var(--foreground);
-  box-shadow: 0 4px 16px rgba(216, 162, 92, 0.12);
 }
 
 .areqa-account-toggle-option:focus-visible {
@@ -1955,10 +1962,6 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
 }
 
 @media (max-width: 420px) {
-  .areqa-account-dropdown-panel {
-    min-width: calc(100vw - 24px);
-  }
-
   .areqa-account-toggle-option {
     gap: 4px;
     padding: 6px;

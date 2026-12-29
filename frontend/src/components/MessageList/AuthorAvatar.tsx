@@ -18,8 +18,8 @@ const useStyles = createStyles(({ css }) => ({
     overflow: hidden;
     border: 2px solid var(--background);
     border-radius: 50%;
-    background: #c8467a;
-    color: #ffffff;
+    background: #d8a25c;
+    color: #1d1c1a;
     font-size: 11px;
     font-weight: 700;
     line-height: 1;

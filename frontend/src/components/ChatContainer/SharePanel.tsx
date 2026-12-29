@@ -71,8 +71,8 @@ const useStyles = createStyles(({ css, token }) => ({
     color: color-mix(in srgb, var(--foreground) 80%, transparent);
   `,
   avatar: css`
-    background: #c8467a;
-    color: #ffffff;
+    background: #d8a25c;
+    color: #1d1c1a;
     font-weight: 700;
     overflow: hidden;
 

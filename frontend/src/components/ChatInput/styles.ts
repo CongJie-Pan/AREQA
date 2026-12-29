@@ -181,8 +181,10 @@ export const useStyles = createStyles(({ css, token }) => ({
   `,
 
   addMenu: css`
+    /* Fixed width: a menu wider than the room beside the button makes Ant Design
+       flip it to the left, which puts it off-screen on phones. */
     .ant-dropdown-menu {
-      min-width: min(380px, calc(100vw - 32px));
+      width: min(380px, calc(100vw - 64px));
       padding: 6px;
     }
 
@@ -196,6 +198,11 @@ export const useStyles = createStyles(({ css, token }) => ({
     min-width: 0;
     align-items: baseline;
     gap: 10px;
+
+    @media (max-width: 480px) {
+      flex-direction: column;
+      gap: 0;
+    }
   `,
 
   addMenuItemTitle: css`
@@ -210,6 +217,12 @@ export const useStyles = createStyles(({ css, token }) => ({
     color: color-mix(in srgb, var(--foreground) 55%, transparent);
     text-overflow: ellipsis;
     white-space: nowrap;
+
+    @media (max-width: 480px) {
+      max-width: 100%;
+      font-size: 13px;
+      white-space: normal;
+    }
   `,
 
   // Chips and textarea share one box; the chips cover the start of the first
@@ -238,7 +251,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     min-width: 0;
     align-items: center;
     gap: 5px;
-    color: #6ea8fe;
+    color: var(--areqa-citation-color);
     font-size: 14px;
     line-height: 22px;
 

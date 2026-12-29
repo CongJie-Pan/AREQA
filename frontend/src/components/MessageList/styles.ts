@@ -1136,6 +1136,12 @@ content: css`
 
   @media (hover: none) {
     .areqa-markdown-table-actions {
+      /* Always visible on touch, so it sits below the table instead of over its last row. */
+      position: static;
+      justify-content: flex-end;
+      border-width: 1px 0 0;
+      border-radius: 0;
+      box-shadow: none;
       opacity: 1;
       pointer-events: auto;
       transform: none;
@@ -1149,7 +1155,7 @@ content: css`
     width: 42px;
     height: 38px;
     border: 0;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 1px solid var(--areqa-subtle-border);
     background: transparent;
     color: var(--areqa-table-action-color, rgba(255, 255, 255, 0.62));
     line-height: 1;

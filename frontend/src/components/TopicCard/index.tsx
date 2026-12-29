@@ -14,7 +14,7 @@
 
 import React, { useState } from 'react';
 import { App } from 'antd';
-import { Download, GitBranch, Telescope, X } from 'lucide-react';
+import { Check, CircleHelp, Download, GitBranch, Telescope, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { type TranslationKey, useUserPreferences } from '@/contexts/UserPreferencesContext';
 import type { UseTopicCardResult } from '@/hooks/useTopicCard';
 import {
@@ -44,10 +44,10 @@ export const FEASIBILITY_LABEL_KEYS: Record<TopicFeasibilityKey, TranslationKey>
   ethics: 'topicFeasEthics',
 };
 
-export const FEASIBILITY_STATUS: Record<TopicFeasibilityItem['status'], { icon: string; key: TranslationKey }> = {
-  ok: { icon: '✅', key: 'topicFeasOk' },
-  unsure: { icon: '⚠️', key: 'topicFeasUnsure' },
-  blocked: { icon: '❌', key: 'topicFeasBlocked' },
+export const FEASIBILITY_STATUS: Record<TopicFeasibilityItem['status'], { Icon: LucideIcon; key: TranslationKey }> = {
+  ok: { Icon: Check, key: 'topicFeasOk' },
+  unsure: { Icon: CircleHelp, key: 'topicFeasUnsure' },
+  blocked: { Icon: X, key: 'topicFeasBlocked' },
 };
 
 /** The field each stage works on; it stays open on the card while the rest folds away. */
@@ -169,7 +169,7 @@ export function TopicCardPanel({ topicCard, onClose, onExploreCandidate }: Topic
 
   const feasibilityText = (item: TopicFeasibilityItem) => {
     const status = FEASIBILITY_STATUS[item.status];
-    return `${t(FEASIBILITY_LABEL_KEYS[item.key])}：${status.icon} ${t(status.key)}${item.note ? `（${item.note}）` : ''}`;
+    return `${t(FEASIBILITY_LABEL_KEYS[item.key])}：${t(status.key)}${item.note ? `（${item.note}）` : ''}`;
   };
 
   const renderFeasibility = (items: TopicFeasibilityItem[], showMissing: boolean) => {
@@ -179,11 +179,11 @@ export function TopicCardPanel({ topicCard, onClose, onExploreCandidate }: Topic
       <ul className="areqa-topic-card-feasibility">
         {keys.map((key) => {
           const item = byKey.get(key);
-          const status = item ? FEASIBILITY_STATUS[item.status] : { icon: '⚠️', key: 'topicFeasMissing' as const };
+          const status = item ? FEASIBILITY_STATUS[item.status] : { Icon: CircleHelp, key: 'topicFeasMissing' as const };
           return (
             <li key={key} data-status={item?.status ?? 'missing'}>
               <span className="areqa-topic-card-feasibility-name">{t(FEASIBILITY_LABEL_KEYS[key])}</span>
-              <span className="areqa-topic-card-feasibility-status">{status.icon} {t(status.key)}</span>
+              <span className="areqa-topic-card-feasibility-status"><status.Icon size={14} className="areqa-topic-card-status-icon" aria-hidden="true" />{t(status.key)}</span>
               {item?.note && <small>{item.note}</small>}
             </li>
           );
@@ -226,7 +226,7 @@ export function TopicCardPanel({ topicCard, onClose, onExploreCandidate }: Topic
               <strong>{item.term}</strong>
               {item.measure
                 ? <span>{item.measure}</span>
-                : <span className="areqa-topic-card-missing">⚠️ {t('topicCardMeasureMissing')}</span>}
+                : <span className="areqa-topic-card-missing"><TriangleAlert size={14} className="areqa-topic-card-status-icon" aria-hidden="true" />{t('topicCardMeasureMissing')}</span>}
             </li>
           ))}
         </ul>
@@ -364,7 +364,7 @@ export function TopicCardPanel({ topicCard, onClose, onExploreCandidate }: Topic
                         {line.aiProposed && (
                           <span className="areqa-topic-card-ai-tag" title={t('topicCardAiProposedHint')}>{t('topicCardAiProposed')}</span>
                         )}
-                        {line.missingMeasure && <span className="areqa-topic-card-missing"> ⚠️ {t('topicCardMeasureMissing')}</span>}
+                        {line.missingMeasure && <span className="areqa-topic-card-missing"> <TriangleAlert size={14} className="areqa-topic-card-status-icon" aria-hidden="true" />{t('topicCardMeasureMissing')}</span>}
                       </span>
                     </li>
                   ))}

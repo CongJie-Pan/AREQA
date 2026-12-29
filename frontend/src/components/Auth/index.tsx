@@ -57,6 +57,22 @@ const LANGUAGE_OPTIONS: Array<{
   { value: 'en', label: '英文' },
 ];
 
+/** Supabase's default theme is green with 4px corners; use AREQA's ink button and radii. */
+const AUTH_VARIABLES = {
+  colors: {
+    brand: 'var(--primary)', brandAccent: 'var(--primary)', brandButtonText: 'var(--primary-foreground)',
+    defaultButtonText: 'var(--foreground)', inputText: 'var(--foreground)', inputLabelText: 'var(--muted-foreground)',
+    inputPlaceholder: 'var(--muted-foreground)', anchorTextColor: 'var(--muted-foreground)',
+    anchorTextHoverColor: 'var(--foreground)',
+  },
+  radii: {
+    borderRadiusButton: 'var(--areqa-radius-md)', buttonBorderRadius: 'var(--areqa-radius-md)',
+    inputBorderRadius: 'var(--areqa-radius-md)',
+  },
+};
+const AUTH_APPEARANCE = { theme: ThemeSupa, variables: { default: AUTH_VARIABLES, dark: AUTH_VARIABLES } };
+
+// Each link_text names its own destination: the sign-in form shows sign_up.link_text.
 const AUTH_LOCALIZATIONS = {
   en: { variables: {} },
   'zh-TW': {
@@ -65,13 +81,13 @@ const AUTH_LOCALIZATIONS = {
         email_label: '電子郵件', password_label: '密碼',
         email_input_placeholder: '您的電子郵件', password_input_placeholder: '您的密碼',
         button_label: '登入', loading_button_label: '登入中...',
-        social_provider_text: '使用 {{provider}} 登入', link_text: '還沒有帳號嗎？註冊',
+        social_provider_text: '使用 {{provider}} 登入', link_text: '已經有帳號了嗎？登入',
       },
       sign_up: {
         email_label: '電子郵件', password_label: '密碼',
         email_input_placeholder: '您的電子郵件', password_input_placeholder: '您的密碼',
         button_label: '註冊', loading_button_label: '註冊中...',
-        social_provider_text: '使用 {{provider}} 註冊', link_text: '已經有帳號了嗎？登入',
+        social_provider_text: '使用 {{provider}} 註冊', link_text: '還沒有帳號嗎？註冊',
         confirmation_text: '請檢查您的信箱以確認註冊。',
       },
       forgotten_password: {
@@ -87,13 +103,13 @@ const AUTH_LOCALIZATIONS = {
         email_label: '电子邮箱', password_label: '密码',
         email_input_placeholder: '您的电子邮箱', password_input_placeholder: '您的密码',
         button_label: '登录', loading_button_label: '登录中...',
-        social_provider_text: '使用 {{provider}} 登录', link_text: '还没有账号？注册',
+        social_provider_text: '使用 {{provider}} 登录', link_text: '已有账号？登录',
       },
       sign_up: {
         email_label: '电子邮箱', password_label: '密码',
         email_input_placeholder: '您的电子邮箱', password_input_placeholder: '您的密码',
         button_label: '注册', loading_button_label: '注册中...',
-        social_provider_text: '使用 {{provider}} 注册', link_text: '已有账号？登录',
+        social_provider_text: '使用 {{provider}} 注册', link_text: '还没有账号？注册',
         confirmation_text: '请检查您的邮箱以确认注册。',
       },
       forgotten_password: {
@@ -264,21 +280,21 @@ export function UserAuthUI({ onOpenMemory, onOpenNotes }: UserAuthUIProps) {
         >
           <div style={{ padding: '16px' }}>
             <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '12px', color: 'var(--foreground)' }}>
-                {t('loginSignupAreqa')}
-              </h2>
               <Image 
                 src="/icon/areqa_icon_v4_circle.png" 
                 alt="AREQA Logo" 
-                width={80}
-                height={80}
+                width={56}
+                height={56}
                 unoptimized
-                style={{ objectFit: 'contain', margin: '0 auto', display: 'block' }} 
+                style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: '50%', margin: '0 auto 12px', display: 'block' }} 
               />
+              <h2 style={{ fontSize: '20px', fontWeight: 600, margin: 0, color: 'var(--foreground)' }}>
+                {t('loginSignupAreqa')}
+              </h2>
             </div>
             <SupabaseAuth 
               supabaseClient={supabase}
-              appearance={{ theme: ThemeSupa }}
+              appearance={AUTH_APPEARANCE}
               theme={authTheme}
               providers={['google']}
               redirectTo={authRedirectTo}
@@ -358,7 +374,6 @@ export function UserAuthUI({ onOpenMemory, onOpenNotes }: UserAuthUIProps) {
         open={isEditModalOpen}
         onOk={handleUpdateUsername}
         onCancel={() => setIsEditModalOpen(false)}
-        okButtonProps={{ style: { backgroundColor: '#d8a25c', color: 'black' } }}
       >
         <Input 
           value={newUsername}
@@ -379,7 +394,6 @@ export function UserAuthUI({ onOpenMemory, onOpenNotes }: UserAuthUIProps) {
         confirmLoading={isSubmittingFeedback}
         okButtonProps={{
           disabled: !feedbackText.trim(),
-          style: { backgroundColor: '#d8a25c', color: 'black' }
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -445,7 +459,8 @@ function AccountPreferenceControls({
     'zh-CN': t('language.zhCN'),
     en: t('language.en'),
   };
-  const selectedThemeLabel = themeLabelByValue[selectedTheme];
+  const { resolvedTheme } = useUserPreferences();
+  const selectedThemeLabel = themeLabelByValue[selectedTheme === 'system' ? resolvedTheme : selectedTheme];
   const selectedLanguageLabel = languageLabelByValue[selectedLanguage];
 
   return (
@@ -456,14 +471,14 @@ function AccountPreferenceControls({
       onPointerDown={stopDropdownDismissal}
     >
       <PreferenceSubmenuRow
-        icon={<Moon size={18} />}
+        icon={<Moon size={16} />}
         label={t('appearance')}
         summary={selectedTheme === 'system' ? `${t('theme.system')} (${selectedThemeLabel})` : selectedThemeLabel}
         onClick={() => onPanelChange(activePanel === 'theme' ? null : 'theme')}
         expanded={activePanel === 'theme'}
       />
       <PreferenceSubmenuRow
-        icon={<Languages size={18} />}
+        icon={<Languages size={16} />}
         label={t('language')}
         summary={selectedLanguageLabel}
         onClick={() => onPanelChange(activePanel === 'language' ? null : 'language')}
@@ -539,7 +554,7 @@ function PreferenceSubmenuRow({
           <span className="areqa-account-preference-summary">{summary}</span>
         </span>
       </span>
-      <ChevronRight className="areqa-account-preference-chevron" size={18} aria-hidden="true" />
+      <ChevronRight className="areqa-account-preference-chevron" size={16} aria-hidden="true" />
     </button>
   );
 }
@@ -619,7 +634,7 @@ export function AuthPrompt({ open, onDismiss }: AuthPromptProps) {
           <SupabaseAuth
             supabaseClient={supabase}
             view={authView}
-            appearance={{ theme: ThemeSupa }}
+            appearance={AUTH_APPEARANCE}
             theme={authTheme}
             providers={['google']}
             redirectTo={authRedirectTo}
