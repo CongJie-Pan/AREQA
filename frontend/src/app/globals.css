@@ -1077,9 +1077,9 @@ button.areqa-topic-finder-badge {
   gap: 10px;
   width: 100%;
   min-height: 34px;
-  padding: 4px 8px;
-  background: color-mix(in srgb, var(--card) 72%, transparent);
-  border: 1px solid var(--areqa-subtle-border);
+  padding: 5px 9px;
+  background: transparent;
+  border: 0;
   border-radius: var(--areqa-radius-md);
   color: inherit;
   font-size: 14px;
