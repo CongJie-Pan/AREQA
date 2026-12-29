@@ -75,6 +75,7 @@
   --areqa-message-action-color: rgba(255, 255, 255, 0.4);
   --areqa-message-action-hover-color: #ffffff;
   --areqa-message-action-hover-background: rgba(255, 255, 255, 0.1);
+  --areqa-empty-logo-shadow: rgba(255, 255, 255, 0.42);
 }
 
 html[data-interface-theme='light'] {
@@ -125,9 +126,30 @@ html[data-interface-theme='light'] {
   --areqa-message-action-color: rgba(29, 28, 26, 0.54);
   --areqa-message-action-hover-color: #1d1c1a;
   --areqa-message-action-hover-background: rgba(29, 28, 26, 0.08);
+  --areqa-empty-logo-shadow: rgba(29, 28, 26, 0.56);
   --areqa-composer-shadow: 0 2px 8px rgba(29, 28, 26, 0.06);
   --areqa-menu-shadow: 0 8px 24px rgba(29, 28, 26, 0.12);
   --areqa-switch-selected: #ffffff;
+}
+
+@keyframes areqa-empty-logo-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-20px);
+  }
+}
+
+@keyframes areqa-empty-logo-shadow-pulse {
+  0%, 100% {
+    opacity: 0.88;
+    transform: translateX(-50%) scale(1.08);
+  }
+  50% {
+    opacity: 0.44;
+    transform: translateX(-50%) scale(0.58);
+  }
 }
 
 html {
@@ -1472,8 +1494,8 @@ button.areqa-topic-finder-badge {
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  padding: clamp(16px, 4vh, 30px) 24px 28px;
+  gap: clamp(8px, 2vh, 14px);
+  padding: clamp(16px, 4vh, 30px) 24px clamp(10px, 2vh, 18px);
   text-align: center;
 }
 
@@ -1483,6 +1505,7 @@ button.areqa-topic-finder-badge {
   align-items: center;
   justify-content: center;
   max-width: min(760px, 92vw);
+  min-height: 3.8em;
 }
 
 .areqa-message-empty-logo-stage {
@@ -1492,13 +1515,40 @@ button.areqa-topic-finder-badge {
   justify-content: center;
   width: 100%;
   flex: 0 0 auto;
+  padding-bottom: clamp(8px, 1.8vh, 12px);
+  animation: areqa-empty-logo-float 3.6s ease-in-out infinite;
+}
+
+.areqa-message-empty-logo-stage::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: clamp(66px, 10vh, 96px);
+  height: 16px;
+  border-radius: 999px;
+  background: var(--areqa-empty-logo-shadow);
+  filter: blur(12px);
+  animation: areqa-empty-logo-shadow-pulse 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
+  height: 20px;
+  filter: blur(16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .areqa-message-empty-logo-stage,
+  .areqa-message-empty-logo-stage::after {
+    animation: none;
+  }
 }
 
 .areqa-message-empty-logo {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  object-fit: cover;
+  width: clamp(88px, 14vh, 128px);
+  height: auto;
+  object-fit: contain;
 }
 
 .areqa-message-empty-subtitle {
@@ -1506,10 +1556,10 @@ button.areqa-topic-finder-badge {
   max-width: 100%;
   margin: 0;
   color: var(--foreground);
-  font-size: 28px;
+  font-size: 1.35rem;
   font-weight: 500;
   letter-spacing: 0;
-  line-height: 1.35;
+  line-height: 1.42;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -1950,8 +2000,13 @@ button.areqa-topic-finder-badge {
     padding-bottom: max(env(safe-area-inset-bottom), 0px);
   }
 
+  .areqa-message-empty-logo {
+    width: clamp(76px, 13vh, 96px);
+  }
+
   .areqa-message-empty-subtitle {
-    font-size: 22px;
+    font-size: 1.08rem;
+    line-height: 1.45;
   }
 
   .areqa-message-list-non-empty {

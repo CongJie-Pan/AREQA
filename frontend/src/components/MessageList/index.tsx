@@ -26,6 +26,10 @@ import type { NextStepAction } from '@/services/nextStep';
 
 /** Scroll threshold in pixels from bottom to trigger auto-scroll */
 const SCROLL_THRESHOLD = 30;
+const EMPTY_STATE_TYPEWRITER_SPEED_MS = 34;
+const EMPTY_STATE_BACKSPACE_SPEED_MS = 22;
+const EMPTY_STATE_HOLD_MS = 5000;
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 interface BranchDestination {
   label: string;
@@ -72,6 +76,140 @@ export interface MessageListProps {
   /** Recommended learning action listed with the last answer's suggested questions. */
   nextStepAction?: NextStepAction | null;
   onNextStepAdopted?: () => void;
+}
+
+/**
+ * Subscribes to the browser reduced-motion media query.
+ *
+ * Args:
+ *   onStoreChange: Callback React invokes when the media query result changes.
+ *
+ * Returns:
+ *   Cleanup function that removes the media query listener.
+ *
+ * Side effects:
+ *   Registers a browser media query listener when matchMedia is available.
+ */
+function subscribeToReducedMotion(onStoreChange: () => void) {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return () => undefined;
+  }
+
+  const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+  mediaQuery.addEventListener('change', onStoreChange);
+
+  return () => {
+    mediaQuery.removeEventListener('change', onStoreChange);
+  };
+}
+
+/**
+ * Reads whether the current browser asks interfaces to minimize motion.
+ *
+ * Returns:
+ *   True when the reduced-motion media query currently matches.
+ */
+function getReducedMotionSnapshot() {
+  return typeof window !== 'undefined'
+    && Boolean(window.matchMedia?.(REDUCED_MOTION_QUERY).matches);
+}
+
+/**
+ * Provides a stable server-side reduced-motion fallback.
+ *
+ * Returns:
+ *   False so server-rendered empty states match the default client animation.
+ */
+function getServerReducedMotionSnapshot() {
+  return false;
+}
+
+/**
+ * Renders one rotating translated empty-state line with a typewriter reveal.
+ *
+ * Args:
+ *   lines: Localized lines to rotate through.
+ *   className: Optional CSS class for visual styling.
+ *
+ * Returns:
+ *   A paragraph that types one line, pauses, backspaces it, and advances to the
+ *   next line unless the user requests reduced motion.
+ *
+ * Side effects:
+ *   Starts and clears browser timers while rotating the empty-state copy.
+ */
+function RotatingTypewriterLine({
+  lines,
+  className,
+}: {
+  lines: string[];
+  className?: string;
+}) {
+  const [{ lineIndex, visibleLength, isDeleting }, setTypewriterState] = React.useState({
+    lineIndex: 0,
+    visibleLength: 0,
+    isDeleting: false,
+  });
+  const shouldReduceMotion = React.useSyncExternalStore(
+    subscribeToReducedMotion,
+    getReducedMotionSnapshot,
+    getServerReducedMotionSnapshot,
+  );
+  const currentText = lines[lineIndex] ?? '';
+  const currentCharacters = React.useMemo(() => Array.from(currentText), [currentText]);
+
+  useEffect(() => {
+    if (shouldReduceMotion || currentText.length === 0) {
+      return undefined;
+    }
+
+    const isFullyTyped = visibleLength >= currentCharacters.length;
+    const delay = isDeleting
+      ? EMPTY_STATE_BACKSPACE_SPEED_MS
+      : isFullyTyped
+        ? EMPTY_STATE_HOLD_MS
+        : EMPTY_STATE_TYPEWRITER_SPEED_MS;
+
+    const timer = window.setTimeout(() => {
+      setTypewriterState((previous) => {
+        const activeText = lines[previous.lineIndex] ?? '';
+        const activeCharactersLength = Array.from(activeText).length;
+
+        if (!previous.isDeleting && previous.visibleLength >= activeCharactersLength) {
+          return { ...previous, isDeleting: true };
+        }
+
+        if (previous.isDeleting && previous.visibleLength <= 0) {
+          return {
+            lineIndex: (previous.lineIndex + 1) % lines.length,
+            visibleLength: 0,
+            isDeleting: false,
+          };
+        }
+
+        return {
+          ...previous,
+          visibleLength: previous.visibleLength + (previous.isDeleting ? -1 : 1),
+        };
+      });
+    }, delay);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [currentCharacters.length, currentText.length, isDeleting, lines, shouldReduceMotion, visibleLength]);
+
+  const renderedText = shouldReduceMotion
+    ? lines[0] ?? ''
+    : currentCharacters.slice(0, visibleLength).join('');
+  const ariaLabel = shouldReduceMotion ? lines[0] ?? '' : currentText;
+
+  return (
+    <p className={className} aria-label={ariaLabel} aria-live="polite">
+      <span aria-hidden="true">{renderedText}</span>
+      {!shouldReduceMotion && <span className="areqa-empty-typewriter-cursor" aria-hidden="true" />}
+    </p>
+  );
 }
 
 /**
@@ -318,7 +456,9 @@ export function MessageList({
 
   // Show empty state
   if (messages.length === 0 && childBranches.length === 0) {
-    const emptyHeading = t(workspace === 'research_coach' ? 'topicFinderEmptyHeading' : 'emptyStateHeading');
+    const emptyStateLines = workspace === 'research_coach'
+      ? [t('topicFinderEmptyGreeting'), t('topicFinderEmptyPainPrompt'), t('topicFinderEmptyMethodPrompt')]
+      : [t('emptyStateGreeting'), t('emptyStateLearningPrompt'), t('emptyStateTutorPrompt')];
 
     return (
       <div className={cx('areqa-message-list', 'areqa-message-list-empty', styles.container, styles.empty, className)}>
@@ -326,8 +466,8 @@ export function MessageList({
           <Image
             src="/icon/areqa_icon_v4_circle.png"
             alt="AREQA Logo"
-            width={64}
-            height={64}
+            width={128}
+            height={128}
             unoptimized
             className={cx('areqa-message-empty-logo', styles.emptyLogo)}
             draggable={false}
@@ -335,7 +475,11 @@ export function MessageList({
           />
         </div>
         <div className={cx('areqa-message-empty-copy', styles.emptyCopy)}>
-          <h1 className={cx('areqa-message-empty-subtitle', styles.emptySubtitle)}>{emptyHeading}</h1>
+          <RotatingTypewriterLine
+            key={emptyStateLines.join('\u0000')}
+            lines={emptyStateLines}
+            className={cx('areqa-message-empty-subtitle', styles.emptySubtitle)}
+          />
         </div>
       </div>
     );
