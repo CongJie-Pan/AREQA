@@ -44,15 +44,6 @@ const messageShellReveal = keyframes`
   }
 `;
 
-const cursorBlink = keyframes`
-  0%, 50% {
-    opacity: 1;
-  }
-  51%, 100% {
-    opacity: 0;
-  }
-`;
-
 const sourceFocusPulse = keyframes`
   0% {
     box-shadow: 0 0 0 0 rgba(217, 119, 6, 0);
@@ -134,26 +125,6 @@ const streamingDotCycleEnd = keyframes`
   97% {
     opacity: 0.9;
     transform: translate(3px, 0) scale(1.12);
-  }
-`;
-
-const emptyLogoFloat = keyframes`
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-20px);
-  }
-`;
-
-const emptyLogoShadowPulse = keyframes`
-  0%, 100% {
-    opacity: 0.88;
-    transform: translateX(-50%) scale(1.08);
-  }
-  50% {
-    opacity: 0.44;
-    transform: translateX(-50%) scale(0.58);
   }
 `;
 
@@ -239,8 +210,8 @@ export const useStyles = createStyles(({ css, token }) => ({
     box-sizing: border-box;
     min-height: 0;
     text-align: center;
-    padding: clamp(16px, 4vh, 30px) 24px clamp(10px, 2vh, 18px);
-    gap: clamp(8px, 2vh, 14px);
+    padding: clamp(16px, 4vh, 30px) 24px 28px;
+    gap: 20px;
   `,
 
   emptyLogoStage: css`
@@ -250,35 +221,6 @@ export const useStyles = createStyles(({ css, token }) => ({
     justify-content: center;
     width: 100%;
     flex: 0 0 auto;
-    padding-bottom: clamp(8px, 1.8vh, 12px);
-    animation: ${emptyLogoFloat} 3.6s ease-in-out infinite;
-
-    &::after {
-      content: '';
-      position: absolute;
-      left: 50%;
-      bottom: -2px;
-      width: clamp(66px, 10vh, 96px);
-      height: 16px;
-      border-radius: 999px;
-      background: var(--areqa-empty-logo-shadow);
-      filter: blur(12px);
-      animation: ${emptyLogoShadowPulse} 3.6s ease-in-out infinite;
-      pointer-events: none;
-    }
-
-    html[data-interface-theme='light'] &::after {
-      height: 20px;
-      filter: blur(16px);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      animation: none;
-
-      &::after {
-        animation: none;
-      }
-    }
   `,
 
   emptyTitle: css`
@@ -297,13 +239,10 @@ export const useStyles = createStyles(({ css, token }) => ({
   `,
 
   emptyLogo: css`
-    width: clamp(88px, 14vh, 128px);
-    height: auto;
-    object-fit: contain;
-
-    @media (max-width: 768px) {
-      width: clamp(76px, 13vh, 96px);
-    }
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    object-fit: cover;
   `,
 
   emptyCopy: css`
@@ -312,7 +251,6 @@ export const useStyles = createStyles(({ css, token }) => ({
     align-items: center;
     justify-content: center;
     max-width: min(760px, 92vw);
-    min-height: 3.8em;
   `,
 
   emptySubtitle: css`
@@ -320,26 +258,16 @@ export const useStyles = createStyles(({ css, token }) => ({
     max-width: 100%;
     margin: 0;
     color: var(--foreground);
-    font-size: 1.35rem;
+    font-size: 28px;
     font-weight: 500;
     letter-spacing: 0;
-    line-height: 1.42;
+    line-height: 1.35;
     text-align: center;
     overflow-wrap: anywhere;
 
-    .areqa-empty-typewriter-cursor {
-      display: inline-block;
-      width: 0.08em;
-      height: 1em;
-      margin-left: 0.08em;
-      transform: translateY(0.12em);
-      background: currentColor;
-      animation: ${cursorBlink} 1s steps(1, end) infinite;
-    }
-
     @media (max-width: 768px) {
-      font-size: 1.08rem;
-      line-height: 1.45;
+      font-size: 22px;
+      line-height: 1.35;
     }
   `,
 

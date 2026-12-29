@@ -102,18 +102,14 @@ export type TranslationKey =
   | 'login'
   | 'signup'
   | 'staySignedOut'
-  | 'emptyStateGreeting'
-  | 'emptyStateLearningPrompt'
-  | 'emptyStateTutorPrompt'
+  | 'emptyStateHeading'
   | 'workspaceSwitch'
   | 'workspaceChat'
   | 'workspaceTopicFinder'
   | 'workspaceChatTooltip'
   | 'workspaceTopicFinderTooltip'
   | 'workspaceBeta'
-  | 'topicFinderEmptyGreeting'
-  | 'topicFinderEmptyPainPrompt'
-  | 'topicFinderEmptyMethodPrompt'
+  | 'topicFinderEmptyHeading'
   | 'topicFinderPlaceholder'
   | 'topicCardTitle'
   | 'topicCardGoToStage'
@@ -630,20 +626,16 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     login: '登入',
     signup: '註冊',
     staySignedOut: '維持登出狀態',
-    emptyStateGreeting: '嗨! 我是 AREQA👋，你最好的學習夥伴。😊🌸',
-    emptyStateLearningPrompt: '今天想學什麼呢？🤔',
-    emptyStateTutorPrompt: '我也是一位 AI Tutor喔，可以與你一步步拆解難題！😎',
+    emptyStateHeading: '今天想弄懂什麼？',
     workspaceSwitch: "工作區",
     workspaceChat: "對話",
     workspaceTopicFinder: "選題",
     workspaceChatTooltip: "一般對話",
     workspaceTopicFinderTooltip: "選題：找出適合你的研究題目",
     workspaceBeta: "測試版",
-    topicFinderEmptyGreeting: "一起找出適合你的研究題目 🔭",
-    topicFinderEmptyPainPrompt: "你最近卡在什麼問題上？",
+    topicFinderEmptyHeading: '從你卡住的地方，找出研究題目',
     topicFinderPlaceholder: "說說你最近卡住的問題……",
     topicCardTitle: "題目卡",
-    topicFinderEmptyMethodPrompt: "從你的痛點出發，我會陪你一個階段一個階段找題目，也可以跳著走。",
     topicCardStageFilter: "第 {n} 階段",
     topicCardGoToStage: "切換到第 {n} 階段：{title}",
     topicCardAdopted: "已採用，存成新版本。",
@@ -1132,20 +1124,16 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     login: '登入',
     signup: '注册',
     staySignedOut: '维持登出状态',
-    emptyStateGreeting: '嗨！我是 AREQA，你最好的学习伙伴。',
-    emptyStateLearningPrompt: '今天你想学什么？',
-    emptyStateTutorPrompt: '我也是 AI Tutor，可以一步一步教你！',
+    emptyStateHeading: '今天想弄懂什么？',
     workspaceSwitch: "工作区",
     workspaceChat: "对话",
     workspaceTopicFinder: "选题",
     workspaceChatTooltip: "一般对话",
     workspaceTopicFinderTooltip: "选题：找出适合你的研究题目",
     workspaceBeta: "测试版",
-    topicFinderEmptyGreeting: "一起找出适合你的研究题目 🔭",
-    topicFinderEmptyPainPrompt: "你最近卡在什么问题上？",
+    topicFinderEmptyHeading: '从你卡住的地方，找出研究题目',
     topicFinderPlaceholder: "说说你最近卡住的问题……",
     topicCardTitle: "题目卡",
-    topicFinderEmptyMethodPrompt: "从你的痛点出发，我会陪你一个阶段一个阶段找题目，也可以跳着走。",
     topicCardStageFilter: "第 {n} 阶段",
     topicCardGoToStage: "切换到第 {n} 阶段：{title}",
     topicCardAdopted: "已采用，存成新版本。",
@@ -1634,20 +1622,16 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     login: 'Log in',
     signup: 'Sign up',
     staySignedOut: 'Stay signed out',
-    emptyStateGreeting: "Hi ! I'm AREQA. Your Best Learning Partner.",
-    emptyStateLearningPrompt: 'What do you want to learn today ?',
-    emptyStateTutorPrompt: "I'm also an AI Tutor, can teach you step-by-step !",
+    emptyStateHeading: 'What do you want to understand today?',
     workspaceSwitch: "Workspace",
     workspaceChat: "Chat",
     workspaceTopicFinder: "Topic Finder",
     workspaceChatTooltip: "Ordinary chat",
     workspaceTopicFinderTooltip: "Topic Finder: find a research topic that fits you",
     workspaceBeta: "Beta",
-    topicFinderEmptyGreeting: "Let's find a research topic that fits you 🔭",
-    topicFinderEmptyPainPrompt: "What have you been stuck on lately?",
+    topicFinderEmptyHeading: 'Find a research topic from where you are stuck',
     topicFinderPlaceholder: "Describe what you've been stuck on…",
     topicCardTitle: "Topic card",
-    topicFinderEmptyMethodPrompt: "Start from your pain point. I'll work through it with you stage by stage, and you can jump around.",
     topicCardStageFilter: "Stage {n}",
     topicCardGoToStage: "Go to stage {n}: {title}",
     topicCardAdopted: "Saved as a new version.",
