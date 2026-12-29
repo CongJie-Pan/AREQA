@@ -296,8 +296,11 @@ test('@smoke a newly created project is pinned in the sidebar right away', async
   await expect(page.locator('[data-project-id]')).toHaveCount(0);
 });
 
-for (const [lang, add, skip] of [['zh-TW', '新增', '略過引導'], ['en', 'Add', 'Skip tour']] as const) {
-  test(`@smoke the "+" menu never scrolls sideways or leaves the screen (${lang})`, async ({ page }) => {
+for (const [lang, add, skip, item, description] of [
+  ['zh-TW', '新增', '略過引導', '產生圖片', '把想法畫成圖'],
+  ['en', 'Add', 'Skip tour', 'Create Image', 'Visualize anything'],
+] as const) {
+  test(`@smoke the "+" menu fits the screen and describes a row only on hover (${lang})`, async ({ page }) => {
     await mockBackend(page);
     await page.addLocatorHandler(page.getByRole('button', { name: skip }), async (button) => { await button.click(); });
     for (const width of [1440, 600, 390]) {
@@ -315,6 +318,10 @@ for (const [lang, add, skip] of [['zh-TW', '新增', '略過引導'], ['en', 'Ad
         expect(box.left).toBeGreaterThanOrEqual(0);
         expect(box.right).toBeLessThanOrEqual(width);
       }).toPass({ timeout: 5_000 });
+      await expect(page.getByText(description)).toHaveCount(0);
+      // The icon is part of the hover area too.
+      await menu.getByRole('menuitem', { name: item }).hover({ position: { x: 18, y: 18 } });
+      await expect(page.getByRole('tooltip').filter({ hasText: description })).toBeVisible();
     }
   });
 }

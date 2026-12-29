@@ -825,12 +825,18 @@ export function ChatInput({
   const canSend = (value.trim().length > 0 || attachmentPreviews.length > 0) && !disabled && !isGeneratingImage && !isOverLimit;
   const showStop = onStop && (isGeneratingImage || (isStreaming && !(isLiveVoiceActive && onCloseLiveVoice)));
   const hasComposerContent = value.trim().length > 0 || attachmentPreviews.length > 0 || Boolean(quotedText);
-  // One function per row: icon, name, then a short muted description.
+  // One function per row: icon and name; the description shows on hover.
   const addMenuRow = (title: string, description: string) => (
-    <span className={styles.addMenuItem}>
-      <span className={styles.addMenuItemTitle}>{title}</span>
-      <span className={styles.addMenuItemDescription}>{description}</span>
-    </span>
+    <Tooltip
+      title={description}
+      placement="right"
+      // Clear the row and menu padding so the description sits beside the menu.
+      align={{ offset: [16, 0] }}
+      color="#262626"
+      styles={{ root: { maxWidth: 360 }, container: { color: '#ffffff' } }}
+    >
+      <span className={styles.addMenuItem}>{title}</span>
+    </Tooltip>
   );
   const addMenuItems: MenuProps['items'] = [
     { key: 'upload', icon: <Upload size={16} />, label: addMenuRow(addMenuLabels.upload, addMenuLabels.uploadDescription) },
