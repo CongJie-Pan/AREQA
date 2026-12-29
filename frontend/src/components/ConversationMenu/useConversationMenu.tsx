@@ -38,7 +38,7 @@ export function menuLabel(icon: React.ReactNode, label: string) {
 }
 
 export function useConversationMenu({ closeMenu, onDeleted }: ConversationMenuOptions) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { t } = useUserPreferences();
   const isSignedIn = useAuthStore((state) => Boolean(state.user));
   const projects = useProjectStore((state) => state.projects);
@@ -135,6 +135,31 @@ export function useConversationMenu({ closeMenu, onDeleted }: ConversationMenuOp
     ];
   };
 
+  const confirmDelete = (conv: Conversation, displayTitle: string) => {
+    // A participant's "delete" only leaves the shared chat; the owner's removes it for everyone.
+    const leaving = conv.collaboration?.role === 'editor';
+    modal.confirm({
+      title: t(leaving ? 'conversationLeaveConfirm' : 'conversationDeleteConfirm', { name: displayTitle }),
+      content: t(leaving ? 'conversationLeaveConfirmDetail'
+        : conv.collaboration ? 'conversationDeleteSharedConfirmDetail' : 'conversationDeleteConfirmDetail'),
+      okText: t(leaving ? 'conversationLeave' : 'delete'),
+      cancelText: t('cancel'),
+      okButtonProps: { danger: true },
+      // Enter must not delete by accident.
+      autoFocusButton: 'cancel',
+      onOk: async () => {
+        try {
+          await deleteConversationService(conv.id);
+          usePinnedConversationStore.getState().remove(conv.id);
+          onDeleted?.(conv.id);
+        } catch (error) {
+          logger.error('conversation_delete_failed', error instanceof Error ? error : new Error(String(error)));
+          message.error(t('conversationDeleteFailed'));
+        }
+      },
+    });
+  };
+
   /**
    * Run a menu action. Returns false for keys this hook does not own (callers
    * handle those) and for the search field, which keeps the menu open.
@@ -154,12 +179,8 @@ export function useConversationMenu({ closeMenu, onDeleted }: ConversationMenuOp
         setCreateFor(conv.id);
       }
     } else if (key === 'project-remove') void assignProject(conv.id, null);
-    else if (key === 'delete') {
-      void deleteConversationService(conv.id).then(() => {
-        usePinnedConversationStore.getState().remove(conv.id);
-        onDeleted?.(conv.id);
-      });
-    } else return false;
+    else if (key === 'delete') confirmDelete(conv, displayTitle);
+    else return false;
     setProjectQuery('');
     return true;
   };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +7,7 @@ import { ConversationList } from '@/components/ConversationList';
 import { useConversationStore } from '@/store/conversation';
 import { useChatStore } from '@/store/chat';
 import type { Conversation } from '@/database/schema';
-import { switchConversation } from '@/services/chat';
+import { deleteConversation, switchConversation } from '@/services/chat';
 import { databaseService } from '@/services/database';
 
 vi.mock('next/image', () => ({
@@ -204,6 +204,43 @@ describe('ConversationList title states', () => {
     fireEvent.click(screen.getAllByTitle('Conversation menu')[0]);
     await screen.findByRole('menuitem', { name: /Conversation branches/ });
     expect(screen.getAllByRole('menuitem').at(-1)).toHaveTextContent('Delete');
+  });
+
+  it('deletes a conversation only after the confirmation', async () => {
+    vi.mocked(deleteConversation).mockClear();
+    const onDelete = vi.fn();
+    useConversationStore.setState({ conversations: [conversation({ id: 'doomed', title: 'Doomed chat' })] });
+    renderConversationList({ onDelete });
+    const openDialog = async () => {
+      fireEvent.click(screen.getByTitle('Conversation menu'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+      return screen.findByRole('dialog', { name: 'conversationDeleteConfirm' });
+    };
+
+    fireEvent.click(within(await openDialog()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(deleteConversation).not.toHaveBeenCalled();
+
+    const dialog = await openDialog();
+    expect(dialog).toHaveTextContent('conversationDeleteConfirmDetail');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith('doomed'));
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith('doomed');
+  });
+
+  it.each([
+    ['owner', 'conversationDeleteConfirm', 'conversationDeleteSharedConfirmDetail', 'Delete'],
+    ['editor', 'conversationLeaveConfirm', 'conversationLeaveConfirmDetail', 'conversationLeave'],
+  ] as const)('tells the %s of a shared chat what deleting does', async (role, title, detail, action) => {
+    useConversationStore.setState({ conversations: [
+      conversation({ title: 'Shared chat', collaboration: { role, ownerUserId: 'user-1' } }),
+    ] });
+    renderConversationList();
+    fireEvent.click(screen.getByTitle('Conversation menu'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: title });
+    expect(dialog).toHaveTextContent(detail);
+    expect(within(dialog).getByRole('button', { name: action })).toBeInTheDocument();
   });
 
   it('keeps existing rows mounted while a delayed background refresh updates their titles', async () => {
