@@ -56,6 +56,10 @@ function ThemedAppProviders({ children }: ThemedAppProvidersProps) {
         token: {
           colorPrimary: '#d8a25c',
           colorInfo: '#d8a25c',
+          // Same steps as --areqa-radius-* in globals.css.
+          borderRadius: 8,
+          borderRadiusSM: 6,
+          borderRadiusLG: 12,
           colorBgBase: isDarkTheme ? '#191919' : '#f7f4ef',
           colorBgContainer: isDarkTheme ? '#222222' : '#ffffff',
           colorBgElevated: isDarkTheme ? '#222222' : '#ffffff',

@@ -18,7 +18,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     padding: 8px 16px;
     margin-bottom: 10px;
     background: var(--muted);
-    border-radius: 20px;
+    border-radius: var(--areqa-radius-xl);
     color: var(--foreground);
     font-size: 15px;
     position: relative;
@@ -111,7 +111,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     justify-content: center;
     gap: 8px;
     border: 1px dashed rgba(216, 162, 92, 0.75);
-    border-radius: 18px;
+    border-radius: var(--areqa-radius-xl);
     background: color-mix(in srgb, var(--card) 92%, transparent);
     color: var(--foreground);
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.36);
@@ -506,7 +506,7 @@ export const useStyles = createStyles(({ css, token }) => ({
     padding: 4px 12px;
     height: 32px;
     border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent);
-    border-radius: 16px;
+    border-radius: var(--areqa-radius-xl);
     background: transparent;
     color: color-mix(in srgb, var(--foreground) 65%, transparent);
     font-size: 13px;

@@ -11,6 +11,19 @@
 
 :root {
   --areqa-chat-column-width: 720px;
+  /* Radius scale. A nested surface uses the next step down from its parent. */
+  --areqa-radius-sm: 6px;
+  --areqa-radius-md: 8px;
+  --areqa-radius-lg: 12px;
+  --areqa-radius-xl: 16px;
+  --areqa-radius-composer: 22px;
+  /* Spacing tiers: rows inside a group, a label and its rows, separate groups. */
+  --areqa-space-row: 2px;
+  --areqa-space-label: 4px;
+  --areqa-space-group: 20px;
+  /* The sidebar toggle, logo row and top actions share one centre line (32px). */
+  --areqa-top-control-inset: 14px;
+  --areqa-composer-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
   --background: #191919;
   --foreground: #f0f0f0;
   --card: #212121;
@@ -36,10 +49,10 @@
   --areqa-account-icon-background: rgba(255, 255, 255, 0.1);
   --areqa-danger-hover: rgba(255, 77, 79, 0.1);
   --areqa-table-background: rgba(20, 20, 20, 0.98);
-  --areqa-table-border: rgba(156, 163, 175, 0.72);
-  --areqa-table-cell-border: rgba(156, 163, 175, 0.5);
-  --areqa-table-head-border: rgba(209, 213, 219, 0.68);
-  --areqa-table-head-background: rgba(107, 114, 128, 0.42);
+  --areqa-table-border: rgba(255, 255, 255, 0.16);
+  --areqa-table-cell-border: rgba(255, 255, 255, 0.1);
+  --areqa-table-head-border: rgba(255, 255, 255, 0.16);
+  --areqa-table-head-background: rgba(255, 255, 255, 0.07);
   --areqa-table-head-color: rgba(255, 255, 255, 0.98);
   --areqa-table-row-hover: rgba(255, 255, 255, 0.035);
   --areqa-table-action-background: rgba(18, 17, 16, 0.94);
@@ -68,49 +81,50 @@ html[data-interface-theme='light'] {
   --areqa-citation-border: #ba8a37;
   --areqa-citation-hover-background: #dec18a;
   --areqa-citation-hover-border: #966820;
-  --background: #f8fafc;
-  --foreground: #111827;
+  --background: #fbfaf8;
+  --foreground: #1d1c1a;
   --card: #ffffff;
   --areqa-chat-input-background: #ffffff;
-  --card-foreground: #111827;
-  --muted: #eef2f7;
-  --muted-foreground: rgba(17, 24, 39, 0.62);
-  --border: rgba(17, 24, 39, 0.14);
-  --input: rgba(17, 24, 39, 0.14);
-  --primary: #111827;
+  --card-foreground: #1d1c1a;
+  --muted: #f0eeea;
+  --muted-foreground: rgba(29, 28, 26, 0.62);
+  --border: rgba(29, 28, 26, 0.14);
+  --input: rgba(29, 28, 26, 0.14);
+  --primary: #1d1c1a;
   --primary-foreground: #ffffff;
   --areqa-sidebar-background: #ffffff;
-  --areqa-subtle-border: rgba(17, 24, 39, 0.12);
-  --areqa-scrollbar-track: #edf2f7;
-  --areqa-account-hover: rgba(17, 24, 39, 0.06);
-  --areqa-account-muted-text: rgba(17, 24, 39, 0.66);
-  --areqa-account-icon-background: rgba(17, 24, 39, 0.08);
+  --areqa-subtle-border: rgba(29, 28, 26, 0.12);
+  --areqa-scrollbar-track: #f0eeea;
+  --areqa-account-hover: rgba(29, 28, 26, 0.06);
+  --areqa-account-muted-text: rgba(29, 28, 26, 0.66);
+  --areqa-account-icon-background: rgba(29, 28, 26, 0.08);
   --areqa-danger-hover: rgba(220, 38, 38, 0.1);
   --areqa-table-background: #ffffff;
-  --areqa-table-border: rgba(17, 24, 39, 0.22);
-  --areqa-table-cell-border: rgba(17, 24, 39, 0.16);
-  --areqa-table-head-border: rgba(17, 24, 39, 0.22);
-  --areqa-table-head-background: #e5e7eb;
-  --areqa-table-head-color: #111827;
-  --areqa-table-row-hover: rgba(17, 24, 39, 0.035);
+  --areqa-table-border: rgba(29, 28, 26, 0.16);
+  --areqa-table-cell-border: rgba(29, 28, 26, 0.1);
+  --areqa-table-head-border: rgba(29, 28, 26, 0.16);
+  --areqa-table-head-background: #f3f1ed;
+  --areqa-table-head-color: #1d1c1a;
+  --areqa-table-row-hover: rgba(29, 28, 26, 0.035);
   --areqa-table-action-background: rgba(255, 255, 255, 0.96);
-  --areqa-table-action-color: rgba(17, 24, 39, 0.62);
-  --areqa-table-action-hover: rgba(17, 24, 39, 0.07);
-  --areqa-table-action-hover-color: #111827;
-  --areqa-table-scrollbar-thumb: rgba(17, 24, 39, 0.22);
+  --areqa-table-action-color: rgba(29, 28, 26, 0.62);
+  --areqa-table-action-hover: rgba(29, 28, 26, 0.07);
+  --areqa-table-action-hover-color: #1d1c1a;
+  --areqa-table-scrollbar-thumb: rgba(29, 28, 26, 0.22);
   --areqa-table-modal-background: #ffffff;
-  --areqa-table-modal-heading: rgba(17, 24, 39, 0.86);
-  --areqa-table-modal-close-border: rgba(17, 24, 39, 0.14);
-  --areqa-table-modal-close-color: rgba(17, 24, 39, 0.72);
-  --areqa-table-modal-close-hover: rgba(17, 24, 39, 0.06);
-  --areqa-user-bubble-background: #e5e7eb;
-  --areqa-user-bubble-color: #111827;
-  --areqa-message-text: #111827;
-  --areqa-message-muted-text: rgba(17, 24, 39, 0.62);
-  --areqa-message-action-color: rgba(17, 24, 39, 0.54);
-  --areqa-message-action-hover-color: #111827;
-  --areqa-message-action-hover-background: rgba(17, 24, 39, 0.08);
-  --areqa-empty-logo-shadow: rgba(17, 24, 39, 0.56);
+  --areqa-table-modal-heading: rgba(29, 28, 26, 0.86);
+  --areqa-table-modal-close-border: rgba(29, 28, 26, 0.14);
+  --areqa-table-modal-close-color: rgba(29, 28, 26, 0.72);
+  --areqa-table-modal-close-hover: rgba(29, 28, 26, 0.06);
+  --areqa-user-bubble-background: #eceae5;
+  --areqa-user-bubble-color: #1d1c1a;
+  --areqa-message-text: #1d1c1a;
+  --areqa-message-muted-text: rgba(29, 28, 26, 0.62);
+  --areqa-message-action-color: rgba(29, 28, 26, 0.54);
+  --areqa-message-action-hover-color: #1d1c1a;
+  --areqa-message-action-hover-background: rgba(29, 28, 26, 0.08);
+  --areqa-empty-logo-shadow: rgba(29, 28, 26, 0.56);
+  --areqa-composer-shadow: 0 2px 8px rgba(29, 28, 26, 0.06);
 }
 
 @keyframes areqa-empty-logo-float {
@@ -264,7 +278,7 @@ html[lang='en'] body {
 
 .areqa-chat-sidebar-floating-action {
   position: fixed;
-  top: max(4px, env(safe-area-inset-top));
+  top: max(var(--areqa-top-control-inset), env(safe-area-inset-top));
   left: max(8px, env(safe-area-inset-left));
   z-index: 120;
 }
@@ -279,7 +293,7 @@ html[lang='en'] body {
   cursor: pointer;
   touch-action: manipulation;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--areqa-radius-sm);
   background: transparent;
   color: var(--foreground);
 
@@ -381,7 +395,7 @@ html[lang='en'] body {
   background: #20201f;
 
   html[data-interface-theme='light'] & {
-    background: #f8f8f6;
+    background: #f5f3ef;
   }
   color: var(--foreground);
 
@@ -394,15 +408,15 @@ html[lang='en'] body {
 /* Lives inside the scroll list, which already supplies the horizontal padding. */
 .areqa-conversation-actions {
   flex-shrink: 0;
-  padding: 0 0 14px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--areqa-space-row);
 }
 
 .areqa-conversation-logo-row {
-  min-height: 45px;
-  padding: 4px 12px 6px;
+  min-height: 56px;
+  padding: var(--areqa-top-control-inset) 12px 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -421,7 +435,7 @@ html[lang='en'] body {
   min-height: 34px;
   padding: 0 4px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--areqa-radius-md);
   background: transparent;
   cursor: pointer;
 
@@ -430,7 +444,7 @@ html[lang='en'] body {
 
 .areqa-conversation-logo-row-external-toggle {
   padding-inline-start: calc(max(8px, env(safe-area-inset-left)) + 38px);
-  padding-top: max(4px, env(safe-area-inset-top));
+  padding-top: max(var(--areqa-top-control-inset), env(safe-area-inset-top));
 }
 
 .areqa-conversation-logo {
@@ -451,7 +465,7 @@ html[lang='en'] body {
   border: none;
   color: var(--muted-foreground);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--areqa-radius-sm);
   transition: all 0.2s;
   flex-shrink: 0;
 
@@ -474,7 +488,7 @@ html[lang='en'] body {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: var(--areqa-radius-md);
   background: var(--muted);
   border: 1px solid var(--border);
 }
@@ -485,7 +499,7 @@ html[lang='en'] body {
   justify-content: center;
   gap: 6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--areqa-radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -518,7 +532,7 @@ html[lang='en'] body {
 /* Top-centred on the empty home, aligned with the floating top actions and clear of the edge. */
 .areqa-workspace-switch-home-slot {
   position: absolute;
-  top: max(16px, env(safe-area-inset-top));
+  top: max(12px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
@@ -539,7 +553,7 @@ html[lang='en'] body {
   padding: 0 6px;
   border: 1px solid currentColor;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 16px;
   letter-spacing: 0.02em;
@@ -620,7 +634,7 @@ button.areqa-topic-finder-badge {
   display: inline-flex;
   padding: 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--areqa-radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -651,7 +665,7 @@ button.areqa-topic-finder-badge {
     background: transparent;
     color: var(--muted-foreground);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
 
@@ -667,13 +681,13 @@ button.areqa-topic-finder-badge {
 .areqa-topic-card-step-label {
   margin: 0;
   color: var(--muted-foreground);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .areqa-topic-card-question {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -798,7 +812,7 @@ button.areqa-topic-finder-badge {
     gap: 8px;
     padding-left: 0;
     list-style: none;
-    font-size: 13.5px;
+    font-size: 14px;
     line-height: 1.55;
   }
 
@@ -813,7 +827,7 @@ button.areqa-topic-finder-badge {
   .areqa-topic-card-feasibility li {
     padding-left: 10px;
     border-left: 2px solid var(--border);
-    font-size: 13.5px;
+    font-size: 14px;
   }
 }
 
@@ -866,7 +880,7 @@ button.areqa-topic-finder-badge {
 .areqa-topic-card-history-note {
   overflow-wrap: anywhere;
 
-  small { display: block; color: var(--muted-foreground); font-size: 11.5px; }
+  small { display: block; color: var(--muted-foreground); font-size: 12px; }
 }
 
 .areqa-topic-card-chips {
@@ -883,7 +897,7 @@ button.areqa-topic-finder-badge {
   background: var(--muted);
   color: var(--foreground);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   overflow-wrap: anywhere;
   text-align: left;
   cursor: copy;
@@ -906,15 +920,15 @@ button.areqa-topic-finder-badge {
     column-gap: 8px;
   }
 
-  small { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 12.5px; overflow-wrap: anywhere; }
+  small { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 13px; overflow-wrap: anywhere; }
 }
 
-.areqa-topic-card-feasibility-status { font-size: 12.5px; white-space: nowrap; }
+.areqa-topic-card-feasibility-status { font-size: 13px; white-space: nowrap; }
 
 .areqa-topic-card-fold {
   summary {
     color: var(--muted-foreground);
-    font-size: 12.5px;
+    font-size: 13px;
     cursor: pointer;
   }
 
@@ -934,7 +948,7 @@ button.areqa-topic-finder-badge {
 .areqa-topic-card-draft {
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--areqa-radius-md);
   background: var(--muted);
 }
 
@@ -963,7 +977,7 @@ button.areqa-topic-finder-badge {
 
 .areqa-topic-card-measures li,
 .areqa-topic-card-discarded li {
-  small, span:not(:first-child) { display: block; color: var(--muted-foreground); font-size: 12.5px; }
+  small, span:not(:first-child) { display: block; color: var(--muted-foreground); font-size: 13px; }
 }
 
 .areqa-topic-card-missing { color: var(--foreground); }
@@ -1012,7 +1026,7 @@ button.areqa-topic-finder-badge {
 .areqa-topic-card-secondary {
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -1044,7 +1058,7 @@ button.areqa-topic-finder-badge {
 
 .areqa-topic-card-notice {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .areqa-conversation-new-button {
@@ -1053,16 +1067,16 @@ button.areqa-topic-finder-badge {
   gap: 10px;
   width: 100%;
   min-height: 34px;
-  padding: 5px 9px;
-  background: color-mix(in srgb, var(--foreground) 13%, transparent);
-  border: 0;
-  border-radius: 8px;
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  border: 1px solid var(--areqa-subtle-border);
+  border-radius: var(--areqa-radius-md);
   color: inherit;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
 
-  &:hover { background: color-mix(in srgb, var(--foreground) 19%, transparent); }
+  &:hover { background: var(--areqa-account-hover); }
 }
 
 .areqa-conversation-search-button {
@@ -1073,7 +1087,7 @@ button.areqa-topic-finder-badge {
   min-height: 34px;
   padding: 5px 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   background: transparent;
   color: inherit;
   font-size: 14px;
@@ -1101,7 +1115,7 @@ button.areqa-topic-finder-badge {
   width: 24px;
   height: 24px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--areqa-radius-sm);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -1121,7 +1135,21 @@ button.areqa-topic-finder-badge {
 
 /* Chats nested under a pinned project line up with the project name (image 02). */
 .areqa-conversation-item.areqa-conversation-project-child {
-  padding-left: 37px;
+  padding-left: 36px;
+
+  /* Elbow from the guide line to each nested chat. */
+  &::before {
+    content: '';
+    position: absolute;
+    top: calc(50% - 6px);
+    left: 17px;
+    width: 8px;
+    height: 6px;
+    border: 0 solid var(--areqa-subtle-border, var(--border));
+    border-width: 0 0 1px 1px;
+    border-bottom-left-radius: var(--areqa-radius-sm);
+    pointer-events: none;
+  }
 }
 
 /* A thin guide line runs down from the project icon beside its nested chats. */
@@ -1132,7 +1160,7 @@ button.areqa-topic-finder-badge {
     content: '';
     position: absolute;
     top: 0;
-    bottom: 6px;
+    bottom: 25px;
     left: 17px;
     width: 1px;
     background: var(--areqa-subtle-border, var(--border));
@@ -1189,7 +1217,7 @@ button.areqa-topic-finder-badge {
 
 .areqa-conversation-search-result {
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--areqa-radius-md);
   padding: 8px 10px;
   background: transparent;
   color: inherit;
@@ -1204,10 +1232,9 @@ button.areqa-topic-finder-badge {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 2px 8px 8px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 
   /* Hide scrollbar */
   &::-webkit-scrollbar {
@@ -1219,6 +1246,7 @@ button.areqa-topic-finder-badge {
 
 .areqa-conversation-group {
   flex: none;
+  margin-top: var(--areqa-space-group);
 }
 
 .areqa-conversation-group-title {
@@ -1226,10 +1254,11 @@ button.areqa-topic-finder-badge {
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 34px;
+  min-height: 28px;
+  margin-bottom: var(--areqa-space-label);
   padding: 5px 9px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--areqa-radius-md);
   background: transparent;
   color: var(--muted-foreground);
   font-size: 13px;
@@ -1247,11 +1276,11 @@ button.areqa-topic-finder-badge {
   gap: 10px;
   padding: 2px 9px;
   min-height: 34px;
-  border-radius: 7px;
+  border-radius: var(--areqa-radius-md);
   cursor: pointer;
   transition: all 0.2s;
   user-select: none;
-  margin-bottom: 2px;
+  margin-bottom: var(--areqa-space-row);
 
   &:hover {
     background: var(--areqa-account-hover);
@@ -1263,7 +1292,7 @@ button.areqa-topic-finder-badge {
 }
 
 .areqa-conversation-item-active {
-  background: color-mix(in srgb, var(--foreground) 13%, transparent);
+  background: color-mix(in srgb, var(--foreground) 9%, transparent);
 
   .conv-title {
     color: var(--foreground);
@@ -1305,7 +1334,7 @@ button.areqa-topic-finder-badge {
   display: block;
   width: min(72%, 132px);
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--areqa-radius-sm);
   background:
     linear-gradient(
       100deg,
@@ -1324,9 +1353,9 @@ button.areqa-topic-finder-badge {
       linear-gradient(
         100deg,
         transparent 0%,
-        rgba(17, 24, 39, 0.06) 42%,
-        rgba(17, 24, 39, 0.16) 50%,
-        rgba(17, 24, 39, 0.06) 58%,
+        rgba(29, 28, 26, 0.06) 42%,
+        rgba(29, 28, 26, 0.16) 50%,
+        rgba(29, 28, 26, 0.06) 58%,
         transparent 100%
       ),
       var(--areqa-account-hover);
@@ -1363,7 +1392,7 @@ button.areqa-topic-finder-badge {
   height: 28px;
   flex-shrink: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--areqa-radius-sm);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -1411,7 +1440,7 @@ button.areqa-topic-finder-badge {
   border-width: 1px;
   border-style: solid;
   border-color: var(--border);
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   color: var(--muted-foreground);
   font-size: 13px;
   font-weight: 500;
@@ -1516,9 +1545,9 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   font-family: Georgia, Cambria, "Times New Roman", Times, serif;
   max-width: 100%;
   margin: 0;
-  color: var(--areqa-message-muted-text);
+  color: var(--foreground);
   font-size: 1.35rem;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0;
   line-height: 1.42;
   text-align: center;
@@ -1536,20 +1565,20 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--areqa-chat-input-background);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--areqa-composer-shadow);
   transition: none;
 }
 
 .areqa-chat-input-shell:focus-within {
   border-color: color-mix(in srgb, var(--foreground) 24%, transparent);
-  box-shadow: 0 0 0 1px var(--border), 0 10px 22px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 0 0 1px var(--border), var(--areqa-composer-shadow);
 }
 
 .areqa-chat-input-shell-has-attachments,
 .areqa-chat-input-shell-expanded {
   padding: 12px 14px 10px;
   /* Once the composer holds tiles or modes it is a card, not a pill. */
-  border-radius: 22px;
+  border-radius: var(--areqa-radius-composer);
 }
 
 .areqa-chat-input-row {
@@ -1672,7 +1701,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   gap: 10px;
   margin-bottom: 10px;
   padding: 8px 16px;
-  border-radius: 20px;
+  border-radius: var(--areqa-radius-xl);
   background: var(--muted);
   color: var(--foreground);
   font-size: 15px;
@@ -1728,7 +1757,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   overflow-x: auto;
   padding: 8px 12px;
   border: 1px solid rgba(216, 162, 92, 0.2);
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   background: var(--muted);
   color: var(--foreground);
 }
@@ -1749,7 +1778,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   min-height: 46px;
   margin: 2px 0;
   padding: 8px 12px !important;
-  border-radius: 10px !important;
+  border-radius: var(--areqa-radius-md) !important;
   color: var(--foreground) !important;
 }
 
@@ -1770,7 +1799,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   max-width: min(440px, calc(100vw - 24px));
   overflow: visible;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--areqa-radius-xl);
   background: color-mix(in srgb, var(--card) 94%, transparent);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(16px);
@@ -1792,7 +1821,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   gap: 14px;
   padding: 8px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--areqa-radius-md);
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
@@ -1861,7 +1890,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   gap: 2px;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--areqa-radius-lg);
   background: color-mix(in srgb, var(--card) 96%, transparent);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(16px);
@@ -1883,7 +1912,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   gap: 6px;
   padding: 7px 10px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--areqa-radius-md);
   background: transparent;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -1991,7 +2020,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   .areqa-chat-input-shell-has-attachments,
   .areqa-chat-input-shell-expanded {
     padding: 10px 12px 9px;
-    border-radius: 20px;
+    border-radius: var(--areqa-radius-xl);
   }
 
   .areqa-chat-input-attachment-list {
@@ -2019,7 +2048,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
 
 ::-webkit-scrollbar-thumb {
   background-color: #d8a25c !important; /* Force color to stay consistent */
-  border-radius: 10px;
+  border-radius: var(--areqa-radius-md);
   border: 2px solid var(--areqa-scrollbar-track);
 }
 
@@ -2051,7 +2080,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   margin: 8px auto 16px;
   padding: 10px 10px 10px 16px;
   border: 1px solid var(--areqa-subtle-border);
-  border-radius: 14px;
+  border-radius: var(--areqa-radius-lg);
   background: var(--card);
   color: color-mix(in srgb, var(--foreground) 82%, transparent);
   font-size: 14px;
@@ -2066,7 +2095,7 @@ html[data-interface-theme='light'] .areqa-message-empty-logo-stage::after {
   flex: none;
   padding: 7px 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--areqa-radius-md);
   background: color-mix(in srgb, var(--foreground) 10%, transparent);
   color: var(--foreground);
   font: inherit;

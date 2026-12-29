@@ -1115,7 +1115,7 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
                           aria-expanded={isSharePanelOpen}
                           type="button"
                         >
-                          <Share2 size={16} aria-hidden="true" />
+                          <Share2 size={17} aria-hidden="true" />
                           <span>{t('shareConversation')}</span>
                         </button>
                       </Popover>

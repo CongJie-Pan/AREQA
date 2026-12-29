@@ -28,7 +28,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 64px;
+  margin-bottom: 32px;
 }
 
 .headerActions {
@@ -44,7 +44,7 @@
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   background: transparent;
   color: var(--foreground);
   cursor: pointer;
@@ -60,7 +60,7 @@
   margin-left: 6px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   background: var(--foreground);
   color: var(--background);
   font-size: 15px;
@@ -72,7 +72,7 @@
   height: 32px;
   padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   background: var(--areqa-account-hover, var(--muted));
   color: var(--foreground);
   font-size: 15px;
@@ -80,7 +80,7 @@
 }
 
 .search {
-  margin: -40px 0 24px;
+  margin: -16px 0 24px;
 }
 
 /* Two columns of borderless cards (image 01). */
@@ -96,15 +96,16 @@
   gap: 16px;
   min-height: 80px;
   padding: 16px 20px;
-  border-radius: 12px;
-  background: var(--areqa-account-hover, var(--card));
+  border-radius: var(--areqa-radius-lg);
+  background: var(--card);
+  border: 1px solid var(--areqa-subtle-border);
   color: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .card:hover {
-  filter: brightness(1.12);
+  border-color: var(--border);
 }
 
 .cardIcon {
@@ -114,7 +115,7 @@
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: var(--areqa-radius-md);
   background: var(--background);
   color: var(--muted-foreground);
 }
@@ -193,7 +194,7 @@
   gap: 8px;
   padding: 4px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--areqa-radius-sm);
   background: transparent;
   color: var(--foreground);
   font-size: inherit;
@@ -255,7 +256,7 @@
   display: flex;
   align-items: center;
   margin: 0 -16px;
-  border-radius: 12px;
+  border-radius: var(--areqa-radius-lg);
 }
 
 .conversationRow:hover,
@@ -295,7 +296,7 @@
   width: 34px;
   height: 34px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--areqa-radius-md);
   background: var(--background);
   color: var(--foreground);
   cursor: pointer;
@@ -329,7 +330,7 @@
 /* Create / edit project dialog (filled fields, grey Cancel, white Create). */
 .formModal :global(.ant-modal-content) {
   padding: 24px;
-  border-radius: 20px;
+  border-radius: var(--areqa-radius-xl);
 }
 
 .formModal :global(.ant-modal-title) {
@@ -356,7 +357,7 @@
 
 .formField :global(.ant-input) {
   padding: 8px 14px;
-  border-radius: 10px;
+  border-radius: var(--areqa-radius-md);
   font-size: 15px;
 }
 
@@ -373,7 +374,7 @@
   height: 400px;
   padding: 14px 16px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--areqa-radius-lg);
   outline: none;
   background: var(--areqa-account-hover, var(--muted));
   color: var(--foreground);
@@ -455,7 +456,7 @@
 /* Memory dialog (images 04–06). */
 .memoryModal :global(.ant-modal-content) {
   padding: 24px 24px 20px;
-  border-radius: 20px;
+  border-radius: var(--areqa-radius-xl);
 }
 
 .memoryModal :global(.ant-modal-title) {
@@ -481,7 +482,7 @@
   gap: 8px;
   margin: 8px -12px 0;
   padding: 4px 8px 4px 0;
-  border-radius: 12px;
+  border-radius: var(--areqa-radius-lg);
 }
 
 .memoryRow:hover,
