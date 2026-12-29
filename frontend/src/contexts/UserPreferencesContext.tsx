@@ -387,6 +387,15 @@ export type TranslationKey =
   | 'regenerate'
   | 'regenerateMessage'
   | 'deleteLatestConversationTurn'
+  | 'conversationDeleteConfirm'
+  | 'conversationDeleteConfirmDetail'
+  | 'conversationDeleteSharedConfirmDetail'
+  | 'conversationLeaveConfirm'
+  | 'conversationLeaveConfirmDetail'
+  | 'conversationLeave'
+  | 'conversationDeleteFailed'
+  | 'deleteLatestConversationTurnConfirm'
+  | 'deleteLatestConversationTurnConfirmDetail'
   | 'createConversationBranch'
   | 'moreReplyActions'
   | 'conversationBranches'
@@ -913,6 +922,15 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     regenerate: '重新生成',
     regenerateMessage: '重新生成訊息',
     deleteLatestConversationTurn: '刪除對話',
+    conversationDeleteConfirm: "刪除「{name}」？",
+    conversationDeleteConfirmDetail: "整個對話和裡面的所有訊息都會刪除，無法復原。",
+    conversationDeleteSharedConfirmDetail: "整個對話和裡面的所有訊息都會刪除，一起參與的人也看不到了，無法復原。",
+    conversationLeaveConfirm: "退出「{name}」？",
+    conversationLeaveConfirmDetail: "這個對話會從你的列表移除，擁有者和其他人仍然看得到。",
+    conversationLeave: "退出",
+    conversationDeleteFailed: "刪除對話失敗，請稍後再試",
+    deleteLatestConversationTurnConfirm: "刪除這輪對話？",
+    deleteLatestConversationTurnConfirmDetail: "會刪除最後一次的提問和回覆，無法復原。前面的對話會保留。",
     createConversationBranch: '建立新對話分支',
     moreReplyActions: '更多回覆操作',
     conversationBranches: '對話分支',
@@ -1415,6 +1433,15 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     regenerate: '重新生成',
     regenerateMessage: '重新生成讯息',
     deleteLatestConversationTurn: '删除对话',
+    conversationDeleteConfirm: "删除“{name}”？",
+    conversationDeleteConfirmDetail: "整个对话和里面的所有消息都会删除，无法恢复。",
+    conversationDeleteSharedConfirmDetail: "整个对话和里面的所有消息都会删除，一起参与的人也看不到了，无法恢复。",
+    conversationLeaveConfirm: "退出“{name}”？",
+    conversationLeaveConfirmDetail: "这个对话会从你的列表移除，拥有者和其他人仍然看得到。",
+    conversationLeave: "退出",
+    conversationDeleteFailed: "删除对话失败，请稍后再试",
+    deleteLatestConversationTurnConfirm: "删除这轮对话？",
+    deleteLatestConversationTurnConfirmDetail: "会删除最后一次的提问和回复，无法恢复。前面的对话会保留。",
     createConversationBranch: '建立新对话分支',
     conversationBranches: '对话分支',
     moreReplyActions: '更多回复操作',
@@ -1917,6 +1944,15 @@ const TRANSLATIONS: Record<InterfaceLanguage, Record<TranslationKey, string>> = 
     regenerate: 'Regenerate',
     regenerateMessage: 'Regenerate message',
     deleteLatestConversationTurn: 'Delete conversation',
+    conversationDeleteConfirm: "Delete \"{name}\"?",
+    conversationDeleteConfirmDetail: "The whole conversation and all its messages will be deleted. This can't be undone.",
+    conversationDeleteSharedConfirmDetail: "The whole conversation and all its messages will be deleted for everyone taking part. This can't be undone.",
+    conversationLeaveConfirm: "Leave \"{name}\"?",
+    conversationLeaveConfirmDetail: "It will be removed from your list. The owner and other participants can still see it.",
+    conversationLeave: "Leave",
+    conversationDeleteFailed: "Could not delete this conversation. Please try again later.",
+    deleteLatestConversationTurnConfirm: "Delete this turn?",
+    deleteLatestConversationTurnConfirmDetail: "Your last question and its reply will be deleted. This can't be undone. Earlier messages stay.",
     createConversationBranch: 'Create conversation branch',
     moreReplyActions: 'More reply actions',
     conversationBranches: 'Conversation branches',

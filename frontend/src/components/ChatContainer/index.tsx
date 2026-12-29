@@ -120,7 +120,7 @@ const RESPONSE_PANE_MIN_WIDTH = 420;
  */
 export function ChatContainer({ className, openingShare = false }: ChatContainerProps) {
   const { styles, cx } = useStyles();
-  const { message: antMessageApi, notification } = App.useApp();
+  const { message: antMessageApi, modal, notification } = App.useApp();
   const { t, language } = useUserPreferences();
   const {
     isOpen: sidebarOpen, isMobile, desktopCollapsed, mobileOpen,
@@ -783,15 +783,26 @@ export function ChatContainer({ className, openingShare = false }: ChatContainer
     }
   }, [antMessageApi]);
 
-  const handleDeleteLatestTurn = useCallback(async (assistantMessageId: string) => {
-    try {
-      await deleteLatestConversationTurn(assistantMessageId);
-      antMessageApi.success(t('deleteLatestConversationTurnSuccess'));
-    } catch (err) {
-      console.error('Failed to delete latest conversation turn:', err);
-      antMessageApi.error(t('deleteLatestConversationTurnFailed'));
-    }
-  }, [antMessageApi, t]);
+  const handleDeleteLatestTurn = useCallback((assistantMessageId: string) => {
+    modal.confirm({
+      title: t('deleteLatestConversationTurnConfirm'),
+      content: t('deleteLatestConversationTurnConfirmDetail'),
+      okText: t('delete'),
+      cancelText: t('cancel'),
+      okButtonProps: { danger: true },
+      // Enter must not delete by accident.
+      autoFocusButton: 'cancel',
+      onOk: async () => {
+        try {
+          await deleteLatestConversationTurn(assistantMessageId);
+          antMessageApi.success(t('deleteLatestConversationTurnSuccess'));
+        } catch (err) {
+          console.error('Failed to delete latest conversation turn:', err);
+          antMessageApi.error(t('deleteLatestConversationTurnFailed'));
+        }
+      },
+    });
+  }, [antMessageApi, modal, t]);
 
   const handleAddNote = useCallback(async (messageId: string) => {
     const sourceMessage = useChatStore.getState().messages.find((message) => message.id === messageId);

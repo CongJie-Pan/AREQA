@@ -228,6 +228,9 @@ describe('Latest turn deletion integration flow', () => {
       fireEvent.click(menus[menus.length - 1]);
       fireEvent.click(await screen.findByRole('menuitem', { name: '刪除對話' }));
     });
+    const dialog = await screen.findByRole('dialog', { name: /刪除這輪對話/ });
+    expect(databaseService.message.deleteManyByConversationId).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: /^刪\s*除$/ }));
 
     await waitFor(() => {
       expect(screen.queryByText(LATEST_USER_MESSAGE)).not.toBeInTheDocument();
@@ -239,6 +242,20 @@ describe('Latest turn deletion integration flow', () => {
       TEST_CONVERSATION_ID,
       ['user-latest', 'assistant-latest'],
     );
+  }, 15000);
+
+  it('keeps the latest turn when the confirmation is cancelled', async () => {
+    await renderChatContainer();
+    const menus = screen.getAllByRole('button', { name: '更多回覆操作' });
+    fireEvent.click(menus[menus.length - 1]);
+    fireEvent.click(await screen.findByRole('menuitem', { name: '刪除對話' }));
+    const dialog = await screen.findByRole('dialog', { name: /刪除這輪對話/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^取\s*消$/ }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /刪除這輪對話/ })).not.toBeInTheDocument());
+    expect(screen.getByText(LATEST_USER_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(LATEST_ASSISTANT_MESSAGE)).toBeInTheDocument();
+    expect(databaseService.message.deleteManyByConversationId).not.toHaveBeenCalled();
   }, 15000);
 
   it('shows the delete action only on the bottom assistant reply', async () => {
@@ -291,6 +308,9 @@ describe('Latest turn deletion integration flow', () => {
       fireEvent.click(menus[menus.length - 1]);
       fireEvent.click(await screen.findByRole('menuitem', { name: '刪除對話' }));
     });
+    const dialog = await screen.findByRole('dialog', { name: /刪除這輪對話/ });
+    expect(databaseService.message.deleteManyByConversationId).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: /^刪\s*除$/ }));
 
     await waitFor(() => {
       expect(screen.queryByText(LATEST_USER_MESSAGE)).not.toBeInTheDocument();
