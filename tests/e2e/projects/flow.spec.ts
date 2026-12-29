@@ -295,3 +295,33 @@ test('@smoke a newly created project is pinned in the sidebar right away', async
   await page.reload();
   await expect(page.locator('[data-project-id]')).toHaveCount(0);
 });
+
+for (const [lang, add, skip, item, description] of [
+  ['zh-TW', '新增', '略過引導', '產生圖片', '把想法畫成圖'],
+  ['en', 'Add', 'Skip tour', 'Create Image', 'Visualize anything'],
+] as const) {
+  test(`@smoke the "+" menu fits the screen and describes a row only on hover (${lang})`, async ({ page }) => {
+    await mockBackend(page);
+    await page.addLocatorHandler(page.getByRole('button', { name: skip }), async (button) => { await button.click(); });
+    for (const width of [1440, 600, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/?lang=${lang}`);
+      await page.getByRole('button', { name: add, exact: true }).first().click();
+      const menu = page.locator('.ant-dropdown-menu').filter({ hasText: 'PDF' });
+      await expect(menu).toBeVisible();
+      await expect(async () => {
+        const box = await menu.evaluate((element) => {
+          const { left, right } = element.getBoundingClientRect();
+          return { left, right, overflow: element.scrollWidth - element.clientWidth };
+        });
+        expect(box.overflow).toBeLessThanOrEqual(0);
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(width);
+      }).toPass({ timeout: 5_000 });
+      await expect(page.getByText(description)).toHaveCount(0);
+      // The icon is part of the hover area too.
+      await menu.getByRole('menuitem', { name: item }).hover({ position: { x: 18, y: 18 } });
+      await expect(page.getByRole('tooltip').filter({ hasText: description })).toBeVisible();
+    }
+  });
+}

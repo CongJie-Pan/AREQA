@@ -181,10 +181,8 @@ export const useStyles = createStyles(({ css, token }) => ({
   `,
 
   addMenu: css`
-    /* Fixed width: a menu wider than the room beside the button makes Ant Design
-       flip it to the left, which puts it off-screen on phones. */
     .ant-dropdown-menu {
-      width: min(380px, calc(100vw - 64px));
+      min-width: 200px;
       padding: 6px;
     }
 
@@ -194,34 +192,16 @@ export const useStyles = createStyles(({ css, token }) => ({
   `,
 
   addMenuItem: css`
-    display: flex;
-    min-width: 0;
-    align-items: baseline;
-    gap: 10px;
-
-    @media (max-width: 480px) {
-      flex-direction: column;
-      gap: 0;
-    }
-  `,
-
-  addMenuItemTitle: css`
-    flex: none;
+    display: block;
     color: var(--foreground);
     font-weight: 500;
-  `,
 
-  addMenuItemDescription: css`
-    overflow: hidden;
-    min-width: 0;
-    color: color-mix(in srgb, var(--foreground) 55%, transparent);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-
-    @media (max-width: 480px) {
-      max-width: 100%;
-      font-size: 13px;
-      white-space: normal;
+    /* Cover the whole row, icon included, so hovering anywhere on it shows the
+       description. */
+    &::after {
+      position: absolute;
+      inset: 0;
+      content: '';
     }
   `,
 
